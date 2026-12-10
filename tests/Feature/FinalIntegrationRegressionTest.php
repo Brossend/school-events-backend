@@ -99,12 +99,26 @@ class FinalIntegrationRegressionTest extends TestCase
     public function test_all_three_mock_scales_pass_strict_schema_and_semantic_validation(): void
     {
         $c = $this->context();
+        $provider = app(MockLlmProvider::class);
+        $schema = app(GenerationOutputValidator::class);
+        $semantics = app(ScenarioSemanticValidator::class);
+
         foreach (['class_level', 'all_school', 'family_community'] as $scale) {
             $request = $this->scenarioRequest($c, $scale);
-            $payload = app(MockLlmProvider::class)->generate($request)['output_payload'];
-            app(GenerationOutputValidator::class)->validate($payload);
-            app(ScenarioSemanticValidator::class)->validate($payload, $request->context_snapshot);
-            $this->assertContains($payload['pedagogical_mechanism']['target_activity_title'], array_column($payload['activities'], 'title'));
+            for ($duration = 20; $duration <= 240; $duration++) {
+                $request->duration_minutes = $duration;
+                $payload = $provider->generate($request)['output_payload'];
+                $schema->validate($payload);
+                $semantics->validate($payload, $duration);
+                $this->assertContains($payload['pedagogical_mechanism']['target_activity_title'], array_column($payload['activities'], 'title'));
+            }
+        }
+
+        for ($duration = 180; $duration <= 240; $duration++) {
+            $request->duration_minutes = $duration;
+            $payload = $provider->generateUniversal($request)['output_payload'];
+            $schema->validate($payload);
+            $semantics->validate($payload, $duration);
         }
     }
 

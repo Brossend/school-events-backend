@@ -225,17 +225,7 @@ class MockLlmProvider implements VariantLlmProviderInterface
         int $duration,
         string $resourcesText
     ): array {
-        // Partition into 3 stages: sum == duration, each between 5 and 120
-        if ($duration > 120) {
-            // For long durations (e.g. 240m intensive), split so no stage exceeds 120
-            $stage1 = (int) round(($duration - 120) / 2);
-            $stage3 = ($duration - 120) - $stage1;
-            $stage2 = 120;
-        } else {
-            $stage1 = max(5, min(30, (int) round($duration * 0.20)));
-            $stage3 = max(5, min(30, (int) round($duration * 0.20)));
-            $stage2 = $duration - $stage1 - $stage3;
-        }
+        [$stage1, $stage2, $stage3] = $this->threeStageTiming($duration, 120);
 
         $stages = [
             [
@@ -436,10 +426,7 @@ class MockLlmProvider implements VariantLlmProviderInterface
         string $resourcesText
     ): array {
         // Partition into 4 stages: sum == duration, each between 10 and 120
-        $stage1 = max(10, min(40, (int) round($duration * 0.15)));
-        $stage2 = max(15, min(90, (int) round($duration * 0.40)));
-        $stage3 = max(15, min(80, (int) round($duration * 0.30)));
-        $stage4 = $duration - $stage1 - $stage2 - $stage3;
+        [$stage1, $stage2, $stage3, $stage4] = $this->fourStageTiming($duration, [0.15, 0.40, 0.30], 40);
 
         $stages = [
             [
@@ -687,10 +674,7 @@ class MockLlmProvider implements VariantLlmProviderInterface
         string $resourcesText
     ): array {
         // Partition into 4 stages: sum == duration, each between 10 and 120
-        $stage1 = max(10, min(35, (int) round($duration * 0.20)));
-        $stage2 = max(15, min(90, (int) round($duration * 0.35)));
-        $stage3 = max(15, min(80, (int) round($duration * 0.30)));
-        $stage4 = $duration - $stage1 - $stage2 - $stage3;
+        [$stage1, $stage2, $stage3, $stage4] = $this->fourStageTiming($duration, [0.20, 0.35, 0.30], 35);
 
         $stages = [
             [
@@ -930,6 +914,43 @@ class MockLlmProvider implements VariantLlmProviderInterface
     /**
      * Generate deeply personalized variant taking into account school parameters, target grades, resources, and mechanism.
      */
+    /** @return array{int, int, int} */
+    private function threeStageTiming(int $duration, int $longSessionThreshold): array
+    {
+        if ($duration <= $longSessionThreshold) {
+            $outer = max(5, min(30, (int) round($duration * 0.20)));
+
+            return [$outer, $duration - 2 * $outer, $outer];
+        }
+
+        // Reserve at least two minutes for each outer stage before capping the main stage.
+        $main = min(120, $duration - 4);
+        $intro = intdiv($duration - $main + 1, 2);
+
+        return [$intro, $main, $duration - $main - $intro];
+    }
+
+    /** @param array{float, float, float} $ratios
+     *  @return array{int, int, int, int}
+     */
+    private function fourStageTiming(int $duration, array $ratios, int $introMaximum): array
+    {
+        $intro = max(10, min($introMaximum, (int) round($duration * $ratios[0])));
+        $main = max(15, min(90, (int) round($duration * $ratios[1])));
+        $practice = max(15, min(80, (int) round($duration * $ratios[2])));
+        $reflection = $duration - $intro - $main - $practice;
+
+        if ($reflection < 2) {
+            // The suggested durations for longer sessions do not fit short requests.
+            $intro = max(2, (int) floor($duration * $ratios[0]));
+            $main = max(2, (int) floor($duration * $ratios[1]));
+            $practice = max(2, (int) floor($duration * $ratios[2]));
+            $reflection = $duration - $intro - $main - $practice;
+        }
+
+        return [$intro, $main, $practice, $reflection];
+    }
+
     public function generatePersonalized(ScenarioRequest $request): array
     {
         return $this->generate($request);
@@ -948,9 +969,7 @@ class MockLlmProvider implements VariantLlmProviderInterface
         $duration = $request->duration_minutes;
 
         // Partition into 3 universal stages: motivation (20%), frontal discussion (60%), summary (20%)
-        $stage1 = max(5, min(30, (int) round($duration * 0.20)));
-        $stage3 = max(5, min(30, (int) round($duration * 0.20)));
-        $stage2 = $duration - $stage1 - $stage3;
+        [$stage1, $stage2, $stage3] = $this->threeStageTiming($duration, 180);
 
         $stages = [
             [
