@@ -137,12 +137,12 @@
 
     <!-- ОБЛОЖКА И ПАМЯТКА ПЕДАГОГА -->
     <div class="header">
-        <div class="school-badge">{{ $scenario->school->name ?? 'МАОУ Лицей № 130' }}</div>
+        <div class="school-badge">{{ $scenario->school->name ?? 'Школьные события' }}</div>
         <div class="doc-type">ПЕЧАТНЫЙ КОМПЛЕКТ МАТЕРИАЛОВ (A4 PRINT PACK)</div>
         <h1>{{ $scenario->title }}</h1>
         <div style="font-size: 8.5pt; color: #475569;">
             Повод: <strong>{{ $occasionTitle ?? $scenario->title }}</strong> | 
-            Ревизия: <strong>v{{ $revision->version_number }}</strong> | 
+            Версия: <strong>{{ $revision->version_number }}</strong> |
             Продолжительность: <strong>{{ $revision->total_duration_minutes ?? 45 }} мин.</strong>
         </div>
     </div>
@@ -231,11 +231,12 @@
         </tbody>
     </table>
 
+    @if(!empty($cardItems) && is_array($cardItems))
     <div class="page-break"></div>
 
     <!-- РАЗДЕЛ 2: КАРТОЧКИ ЗАДАНИЙ ДЛЯ УЧАЩИХСЯ -->
     <div class="header">
-        <div class="school-badge">{{ $scenario->school->name ?? 'МАОУ Лицей № 130' }}</div>
+        <div class="school-badge">{{ $scenario->school->name ?? 'Школьные события' }}</div>
         <div class="doc-type">РАЗДАТОЧНЫЙ МАТЕРИАЛ: КАРТОЧКИ ЗАДАНИЙ</div>
         <h1>{{ $scenario->title }}</h1>
     </div>
@@ -251,7 +252,6 @@
         }
     @endphp
 
-    @if(!empty($cardItems) && is_array($cardItems))
         @foreach($cardItems as $cIndex => $card)
             @php
                 $cTitle = $card['title'] ?? ("Карточка задания №" . ($cIndex + 1));
@@ -297,18 +297,14 @@
                 @endif
             </div>
         @endforeach
-    @else
-        <div class="empty-placeholder">
-            Карточки заданий для данного формата мероприятия не предусмотрены в текущей спецификации сценария. 
-            Работа строится фронтально или с использованием общих материалов кабинета.
-        </div>
     @endif
 
+    @if(!empty($handoutItems) && is_array($handoutItems))
     <div class="page-break"></div>
 
     <!-- РАЗДЕЛ 3: РАЗДАТОЧНЫЕ И СПРАВОЧНЫЕ МАТЕРИАЛЫ -->
     <div class="header">
-        <div class="school-badge">{{ $scenario->school->name ?? 'МАОУ Лицей № 130' }}</div>
+        <div class="school-badge">{{ $scenario->school->name ?? 'Школьные события' }}</div>
         <div class="doc-type">СПРАВОЧНЫЕ МАТЕРИАЛЫ И МАРШРУТНЫЕ ЛИСТЫ</div>
         <h1>{{ $scenario->title }}</h1>
     </div>
@@ -322,7 +318,6 @@
         }
     @endphp
 
-    @if(!empty($handoutItems) && is_array($handoutItems))
         @foreach($handoutItems as $hIndex => $handout)
             @php
                 $hTitle = $handout['title'] ?? ("Раздаточный материал №" . ($hIndex + 1));
@@ -374,11 +369,6 @@
                 @endif
             </div>
         @endforeach
-    @else
-        <div class="empty-placeholder">
-            Индивидуальные раздаточные тексты для данного сценария не требуются. 
-            Используются материалы учебников, первоисточников и презентации.
-        </div>
     @endif
 
     <!-- РАЗДЕЛ 4: СПРАВОЧНЫЙ ЛИСТ ПЕРВОИСТОЧНИКОВ -->
@@ -464,9 +454,6 @@
                 Педагог: <strong>{{ $signoff->user->name ?? 'Педагог-организатор' }}</strong> | 
                 Дата допуска: <strong>{{ $signoff->confirmed_at ? $signoff->confirmed_at->format('d.m.Y H:i') : date('d.m.Y H:i') }}</strong> | 
                 Чек-лист безопасности и хронометража: <strong>Подтверждён</strong>
-            </div>
-            <div style="font-size: 7pt; color: #64748b; margin-top: 3px;">
-                Provenance Fingerprint: {{ $exportJob->provenance_fingerprint ?? '—' }}
             </div>
         </div>
     @endif

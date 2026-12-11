@@ -57,12 +57,12 @@ class ScenarioOutputTemplate
                 $template['pedagogical_mechanism']['mechanism_type'] = $rule['then']['properties']['pedagogical_mechanism']['properties']['mechanism_type']['const'];
             }
         }
-        $anchor = $mode === 'universal' ? 'Общая учебная задача' : 'Совместный деятельностный практикум';
+        $anchor = '__LLM_WRITE_first_activity_title__';
         $template['pedagogical_mechanism']['target_activity_title'] = $anchor;
         $activity = $template['activities'][0];
         $template['activities'] = [];
         for ($i = 0; $i < $rounds; $i++) {
-            $title = $i === 0 ? $anchor : ($school ? 'Раунд '.($i + 1).' командного маршрута' : ($family ? ['', 'Совместное создание плана', 'Взаимная проверка и исправление плана'][$i] : 'Сравнение двух решений и проверка резерва'));
+            $title = $i === 0 ? $anchor : '__LLM_WRITE_activity_title_'.($i + 1).'__';
             $template['activities'][] = [...$activity, 'title' => $title, 'target_stage_id' => 'stage_'.($i + 3)];
         }
         $slide = $template['materials']['presentation_slides'][0];
@@ -70,10 +70,10 @@ class ScenarioOutputTemplate
         $card = $template['materials']['printable_cards'][0];
         $role = $template['roles'][0];
         $template['roles'] = [];
-        $names = ['Хранитель запасов', 'Представитель получателя', 'Хранитель резерва', 'Проверяющий', 'Докладчик'];
         $size = $school ? 3 : 1;
         $template['materials']['printable_cards'] = [];
-        foreach ($names as $i => $name) {
+        for ($i = 1; $i <= 5; $i++) {
+            $name = '__LLM_WRITE_role_name_'.$i.'__';
             $template['roles'][] = [...$role, 'role_name' => $name, 'target_participants' => 'students', 'group_size' => $size];
             $template['materials']['printable_cards'][] = [...$card, 'title' => 'Карточка: '.$name,
                 'front_text' => '__LLM_WRITE_only_this_role_information_and_real_task_min_140_chars_'.$i.'__',

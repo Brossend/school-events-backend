@@ -225,7 +225,7 @@
         <div class="school-badge">{{ $scenario->school->name ?? 'Образовательная организация' }}</div>
         <h1>{{ $scenario->title }}</h1>
         <div style="font-size: 8pt; color: #64748b;">
-            Ревизия v{{ $revision->version_number }} &bull; 
+            Версия {{ $revision->version_number }} &bull;
             Дата формирования: {{ $revision->created_at ? $revision->created_at->format('d.m.Y H:i') : date('d.m.Y H:i') }} &bull;
             Формат: {{ $fmtTypeRu ?: 'Классное мероприятие' }}
         </div>
@@ -700,7 +700,7 @@
                         @foreach($claim['evidence_records'] as $ev)
                             <div><strong>{{ $ev['source_title'] ?? 'Первоисточник' }}</strong></div>
                             @if(!empty($ev['citation_locator']))
-                                <small style="color: #64748b;">Локатор: {{ $ev['citation_locator'] }}</small><br/>
+                                <small style="color: #64748b;">Страница или раздел: {{ $ev['citation_locator'] }}</small><br/>
                             @endif
                             @if(!empty($ev['citation_excerpt']))
                                 <small style="color: #475569; font-style: italic;">«{{ $ev['citation_excerpt'] }}»</small>
@@ -720,7 +720,7 @@
     @if($signoff)
     <div class="signoff-box">
         <div style="font-weight: bold; color: #166534; font-size: 9.5pt; margin-bottom: 4px;">
-            &check; Подтверждено педагогом (Human Sign-Off)
+            &check; Подтверждено педагогом
         </div>
         <table class="meta-grid" style="margin-bottom: 0;">
             <tr>
@@ -746,12 +746,6 @@
         </table>
     </div>
     @endif
-
-    <!-- Точная маркировка MockLlmProvider v1.0.0 -->
-    <div class="disclaimer-box">
-        <strong>Образовательный проект «Школьные события» (Сбер &times; УрФУ)</strong><br/>
-        Сгенерировано: MockLlmProvider v1.0.0 (демонстрационная модель без внешнего ИИ). Сценарий прошёл автоматический аудит ModerationEngineService и педагогическое подтверждение.
-    </div>
 
 </body>
 </html>

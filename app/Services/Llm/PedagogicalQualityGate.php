@@ -167,7 +167,7 @@ class PedagogicalQualityGate
                 }
             }
             $fronts = implode(' ', array_column($payload['materials']['printable_cards'] ?? [], 'front_text'));
-            if (preg_match('/\b18\b/u', $fronts) && preg_match('/\b12\b/u', $fronts)) {
+            if (preg_match('/\b18\s*лист/ui', $fronts) && preg_match('/\b12\s*карандаш/ui', $fronts)) {
                 foreach ($payload['materials']['handouts'] ?? [] as $i => $handout) {
                     $text = $handout['template_content'] ?? '';
                     if (! preg_match('/(?<!\d)18(?!\d)|восемнадцат/ui', $text) || ! preg_match('/(?<!\d)12(?!\d)|двенадцат/ui', $text)) {
@@ -193,7 +193,7 @@ class PedagogicalQualityGate
         }
         $all = implode("\n", $strings);
         if (($payload['format']['scale'] ?? '') === 'all_school' && ($payload['target_audience']['participants_count_max'] ?? 0) >= 100) {
-            if (($payload['target_audience']['participants_count_max'] ?? 0) === 150) {
+            if (($payload['target_audience']['participants_count_max'] ?? 0) === 150 && ($payload['format']['total_duration_minutes'] ?? 0) === 60) {
                 $pairs = true;
                 foreach ([[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]] as [$left, $right]) {
                     $pairs = $pairs && preg_match('/\b'.$left.'\s*[-–—]\s*'.$right.'\b/u', $all);
@@ -203,7 +203,7 @@ class PedagogicalQualityGate
                     || ! preg_match('/(?:5|пять)\s*(?:взросл|координатор)/ui', $all) || ! $pairs
                     || ! preg_match('/по\s+круг|кольц|следующ[а-яё]*\s+зон/ui', $all)
                     || ! preg_match('/без\s+переход|за\s+стол/ui', $all)) {
-                    $add('SCHOOL_LOGISTICS_PLAN', '$.teacher_instructions.methodological_recommendations', '', 'В поле teacher_instructions.methodological_recommendations напечатайте конкретный план: 10 групп по15, 5 зон и 5 взрослых координаторов. Старт: группы1–2 — зона1; 3–4 — зона2; 5–6 — зона3; 7–8 — зона4; 9–10 — зона5. Раунды2–5: каждая пара переходит в следующую зону по кольцу5→1. В каждом раунде4 минуты работы и2 минуты перехода; последний переход — возврат. Если5 взрослых нет, те же раунды за столами без переходов. Не возвращайте вместо плана прежнюю строку adaptation_for_disabilities_or_small_groups.');
+                    $add('SCHOOL_LOGISTICS_PLAN', '$.teacher_instructions.methodological_recommendations', '', 'Добавьте в рекомендации педагогу план маршрута: 10 групп по15, 5 зон и 5 взрослых координаторов. Старт: группы1–2 — зона1; 3–4 — зона2; 5–6 — зона3; 7–8 — зона4; 9–10 — зона5. Раунды2–5: каждая пара переходит в следующую зону по кольцу5→1. В каждом раунде4 минуты работы и2 минуты перехода; последний переход — возврат. Если5 взрослых нет, те же раунды за столами без переходов.');
                 }
             }
             foreach (['групп' => 'группы и количество в них', 'помещен|кабинет|зал|станци' => 'помещения/станции', 'переход' => 'переходы с длительностью', 'координатор|ответственн' => 'ответственные', 'очеред|маршрут|поток' => 'очерёдность/потоки'] as $pattern => $label) {
@@ -213,9 +213,9 @@ class PedagogicalQualityGate
             }
             $mainStages = array_values(array_filter($payload['stages'] ?? [], fn ($stage) => ($stage['stage_type'] ?? '') === 'main_interactive_part'));
             if (count($mainStages) < 5 || count($activities) < 5) {
-                $add('SCHOOL_LOGISTICS_ROUNDS', '$.stages', '', 'Нужны пять этапов stage_type=main_interactive_part и пять активностей; найдено этапов: '.count($mainStages).', активностей: '.count($activities).'. Напечатайте в действиях каждого раунда «4 минуты работы, 2 минуты перехода» цифрами, сохранив итоговые60 минут и ссылки target_stage_id.');
+                $add('SCHOOL_LOGISTICS_ROUNDS', '$.stages', '', 'Нужны пять практических раундов и пять заданий. Сейчас раундов: '.count($mainStages).', активностей: '.count($activities).'. Укажите длительность работы и перехода в каждом раунде.');
             }
-            if (! preg_match('/(?:4\s*мин[^.]{0,80}2\s*мин|2\s*мин[^.]{0,80}4\s*мин)/ui', $all)) {
+            if (($payload['format']['total_duration_minutes'] ?? 0) === 60 && ! preg_match('/(?:4\s*мин[^.]{0,80}2\s*мин|2\s*мин[^.]{0,80}4\s*мин)/ui', $all)) {
                 $add('SCHOOL_LOGISTICS_TRANSITIONS', '$.teacher_instructions', '', 'В общей инструкции явно напечатайте для каждого из пяти раундов: 4 минуты работы, 2 минуты перехода. Все раунды по6 минут, всего30, включая последний возврат. Если число этапов/активностей верное, не переписывайте их ради этой локальной инструкции.');
             }
             $add('LOGISTICS_FEASIBILITY_REVIEW', '$.stages', '', 'Ответственный педагог проверяет вместимость, число взрослых и реализуемость маршрутов.', 'review');
@@ -227,12 +227,12 @@ class PedagogicalQualityGate
             $familyStages = array_values(array_filter($payload['stages'] ?? [], fn ($stage) => ($stage['stage_type'] ?? '') === 'main_interactive_part'));
             $adult = collect($roles)->contains(fn ($role) => in_array($role['target_participants'] ?? '', ['parents', 'guests'], true));
             if (count($familyStages) < 3 || count($activities) < 3 || ! $adult || ! preg_match('/меня[а-яё]*\s+рол|смен[а-яё]*\s+рол/ui', $all)) {
-                $add('FAMILY_WORKSHOP', '$.activities', '', 'Нужны три разные практические части, действующая добровольная взрослая роль и явная смена ролей; family_involvement=true недостаточно.');
+                $add('FAMILY_WORKSHOP', '$.activities', '', 'Нужны три разные практические части, добровольная роль взрослого и смена ролей участников.');
             }
             if (! preg_match('/без\s+(?:доступн[а-яё]*\s+)?(?:родственник|родител)/ui', $all) || ! preg_match('/без\s+объяснен|не\s+объясня|не\s+нужно\s+объясня/ui', $all)) {
                 $add('FAMILY_INCLUSION_EXPLICIT', '$.teacher_instructions', '', 'Явно опишите ребёнка без родственника и участие без объяснения причин/семейных обстоятельств.');
             }
-            $add('FAMILY_CONTENT_REVIEW', '$.activities', '', 'Проверьте содержательность всех 90 минут, взаимодействие поколений и роли ребёнка без родственников.', 'review');
+            $add('FAMILY_CONTENT_REVIEW', '$.activities', '', 'Проверьте хронометраж, участие взрослых и парную работу без родственников.', 'review');
         }
         $coverage = app(CulturalTextCoverage::class)->assess($strings, $trusted);
         foreach ($coverage['findings'] as $f) {

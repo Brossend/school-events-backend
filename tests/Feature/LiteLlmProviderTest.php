@@ -443,6 +443,17 @@ class LiteLlmProviderTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_prompt_uses_event_conditions_without_reusing_the_paper_allocation_example(): void
+    {
+        $request = self::requestFixture();
+        $messages = app(ScenarioPromptBuilder::class)->build($request, 'personalized')['messages'];
+
+        $this->assertStringContainsString('реплики ведущего', $messages[0]['content']);
+        $this->assertStringNotContainsString('18 листов', $messages[0]['content']);
+        $this->assertStringNotContainsString('Хранитель запасов', $messages[0]['content']);
+        $this->assertStringNotContainsString('paper_available', $messages[1]['content']);
+    }
+
     public static function generationModes(): array
     {
         return [['universal'], ['personalized'], ['without_cultural_context'], ['with_cultural_context']];

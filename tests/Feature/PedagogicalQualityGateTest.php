@@ -179,7 +179,7 @@ class PedagogicalQualityGateTest extends TestCase
         $r = app(LiteLlmProvider::class)->generate($request);
         $audit = json_decode($r['sanitized_prompt'], true);
         $this->assertSame('requires_review', $audit['quality_gate']['status']);
-        $this->assertSame('school-methodist-1.5.2', $r['prompt_version']);
+        $this->assertSame('school-methodist-1.5.3', $r['prompt_version']);
         Http::assertSentCount(1);
     }
 
@@ -233,15 +233,13 @@ class PedagogicalQualityGateTest extends TestCase
         $this->assertNotContains('MATERIALS_RELEASE_EARLY_EXAMPLE', array_column($gate->assess($payload)['findings'], 'code'));
     }
 
-    public function test_task_brief_conserves_resources_and_school_transition_budget(): void
+    public function test_task_brief_keeps_school_transition_budget_without_unrelated_resources(): void
     {
         $r = LiteLlmProviderTest::requestFixture('all_school');
         $r->participants_count = 150;
         $brief = app(PedagogicalTaskBrief::class)->forRequest($r);
-        $f = $brief['facts'];
-        $a = $brief['verified_solution'];
-        $this->assertSame($f['paper_available'], $a['paper_used'] + $a['paper_remaining']);
-        $this->assertSame($f['pencils_available'], $a['pencils_used'] + $a['pencils_remaining']);
+        $this->assertArrayNotHasKey('facts', $brief);
+        $this->assertArrayNotHasKey('verified_solution', $brief);
         $this->assertSame(10, $brief['logistics']['groups']);
         $this->assertSame(30, $brief['logistics']['main_stage_minutes']);
     }

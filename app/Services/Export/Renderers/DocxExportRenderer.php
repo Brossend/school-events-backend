@@ -28,7 +28,7 @@ class DocxExportRenderer implements ExportRendererInterface
         $docProps->setCreator('Система «Школьные события» (Сбер × УрФУ)');
         $docProps->setTitle($scenario->title);
         $docProps->setSubject('Сценарий воспитательного мероприятия');
-        $docProps->setDescription("Ревизия v{$revision->version_number}");
+        $docProps->setDescription("Версия {$revision->version_number}");
 
         // Styles
         $phpWord->setDefaultFontName('Calibri');
@@ -407,7 +407,7 @@ class DocxExportRenderer implements ExportRendererInterface
             $claimTable->addCell(600, $thStyle)->addText('№', $tableHeaderFont);
             $claimTable->addCell(3500, $thStyle)->addText('Утверждение / Факт', $tableHeaderFont);
             $claimTable->addCell(1600, $thStyle)->addText('Культурный контекст', $tableHeaderFont);
-            $claimTable->addCell(3000, $thStyle)->addText('Первоисточник и локатор', $tableHeaderFont);
+            $claimTable->addCell(3000, $thStyle)->addText('Первоисточник и страница', $tableHeaderFont);
             $claimTable->addCell(1300, $thStyle)->addText('Статус', $tableHeaderFont);
 
             $cIndex = 1;
@@ -450,7 +450,7 @@ class DocxExportRenderer implements ExportRendererInterface
         }
 
         // 7. Отметка о согласовании педагогом (Teacher Sign-Off)
-        $section->addText('7. Согласование сценария (Human Sign-Off)', $subHeaderStyle, ['spaceBefore' => 240, 'spaceAfter' => 120]);
+        $section->addText('7. Подтверждение педагогом', $subHeaderStyle, ['spaceBefore' => 240, 'spaceAfter' => 120]);
 
         $signoffTable = $section->addTable([
             'borderSize' => 12,
@@ -469,11 +469,10 @@ class DocxExportRenderer implements ExportRendererInterface
             $notes = $signoff->teacher_notes ?: 'Замечаний нет. Сценарий проверен и допущен к проведению.';
 
             $stCell->addText('ОТМЕТКА О ПРОВЕРКЕ И СОГЛАСОВАНИИ', ['bold' => true, 'color' => '2B6CB0', 'size' => 11], ['spaceAfter' => 60]);
-            $stCell->addText("Педагог: {$teacherName} | Организация: " . ($school?->name ?? 'МАОУ Лицей № 130'), $boldText, ['spaceAfter' => 40]);
+            $stCell->addText("Педагог: {$teacherName} | Организация: " . ($school?->name ?? 'Школьные события'), $boldText, ['spaceAfter' => 40]);
             $stCell->addText("Дата и время согласования: {$confirmedAt} UTC | IP-адрес: {$ip}", $tableCellFont, ['spaceAfter' => 40]);
             $stCell->addText("Чек-лист: Безопасность [✓] | Хронометраж [✓] | Культурно-исторический контекст [✓]", ['bold' => true, 'color' => '2F855A', 'size' => 10], ['spaceAfter' => 40]);
             $stCell->addText("Комментарий педагога: {$notes}", $italicText, ['spaceAfter' => 40]);
-            $stCell->addText("Цифровой отпечаток доказательной базы (Provenance Fingerprint): {$job->provenance_fingerprint}", ['color' => '718096', 'size' => 8], ['spaceAfter' => 20]);
         } else {
             $stCell->addText('СОГЛАСОВАНИЕ НЕ ЗАФИКСИРОВАНО', ['bold' => true, 'color' => 'C53030', 'size' => 11]);
         }

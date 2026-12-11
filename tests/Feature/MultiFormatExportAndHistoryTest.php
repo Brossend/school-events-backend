@@ -383,7 +383,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     }
 
     /**
-     * Test 2: PPTX Export produces a valid 16:9 Office Open XML presentation with exactly 5 slides and speaker notes.
+     * Test 2: PPTX Export produces a valid 16:9 Office Open XML presentation with five authored slides and speaker notes.
      */
     public function test_export_pptx_success_and_valid_openxml_structure(): void
     {
@@ -424,13 +424,10 @@ class MultiFormatExportAndHistoryTest extends TestCase
         // Check presentation.xml
         $this->assertNotFalse($zip->locateName('ppt/presentation.xml'), 'PPTX archive must contain ppt/presentation.xml.');
 
-        // Check exactly 5 slides
-        $this->assertNotFalse($zip->locateName('ppt/slides/slide1.xml'), 'Slide 1 must exist.');
-        $this->assertNotFalse($zip->locateName('ppt/slides/slide2.xml'), 'Slide 2 must exist.');
-        $this->assertNotFalse($zip->locateName('ppt/slides/slide3.xml'), 'Slide 3 must exist.');
-        $this->assertNotFalse($zip->locateName('ppt/slides/slide4.xml'), 'Slide 4 must exist.');
-        $this->assertNotFalse($zip->locateName('ppt/slides/slide5.xml'), 'Slide 5 must exist.');
-        $this->assertFalse($zip->locateName('ppt/slides/slide6.xml'), 'Slide 6 must NOT exist (strictly 5 slides).');
+        for ($i = 1; $i <= 5; $i++) {
+            $this->assertNotFalse($zip->locateName("ppt/slides/slide{$i}.xml"));
+        }
+        $this->assertFalse($zip->locateName('ppt/slides/slide6.xml'));
 
         // Check speaker notes
         $this->assertNotFalse($zip->locateName('ppt/notesSlides/notesSlide1.xml'), 'Speaker notes must be present in slide 1.');
@@ -1299,9 +1296,9 @@ class MultiFormatExportAndHistoryTest extends TestCase
     }
 
     /**
-     * Test 11: PPTX resolves 1-4 user slides by preserving all of them and supplementing to exactly 5 slides with notes.
+     * Test 11: PPTX preserves authored slides and notes without adding generic slides.
      */
-    public function test_pptx_partial_slides_preservation_and_supplement_to_five(): void
+    public function test_pptx_preserves_partial_slides_without_padding(): void
     {
         $payload = $this->revision->content_payload;
         $payload['materials']['presentation_slides'] = [
@@ -1375,26 +1372,20 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         // 1. Verify renderer method directly
         $pptxRenderer = app(\App\Services\Export\Renderers\PptxExportRenderer::class);
-        $resolvedSlides = $pptxRenderer->resolveFiveSlides(
-            $this->scenario,
+        $resolvedSlides = $pptxRenderer->resolveSlides(
             $partialRev,
             $payload,
             $payload['cultural_claims'],
             $payload['stages'],
-            $this->school
+            $this->school->name
         );
 
-        $this->assertCount(5, $resolvedSlides, 'Resolved slides must contain exactly 5 slides.');
+        $this->assertCount(2, $resolvedSlides);
+        $this->assertNull($resolvedSlides[0]['provenance_tag']);
         $this->assertEquals('Пользовательский слайд 1: Введение в тему', $resolvedSlides[0]['title']);
         $this->assertEquals('Уникальная авторская заметка к первому слайду.', $resolvedSlides[0]['speaker_notes']);
         $this->assertEquals('Пользовательский слайд 2: Практическое задание', $resolvedSlides[1]['title']);
         $this->assertEquals('Уникальная авторская заметка ко второму слайду.', $resolvedSlides[1]['speaker_notes']);
-
-        // Remaining 3 slides must be complemented with pedagogical content and notes
-        for ($i = 2; $i < 5; $i++) {
-            $this->assertNotEmpty($resolvedSlides[$i]['title']);
-            $this->assertNotEmpty($resolvedSlides[$i]['speaker_notes'], "Complemented slide {$i} must contain speaker notes.");
-        }
 
         // 2. Export full PPTX and inspect OpenXML structure
         $service = app(\App\Services\Export\ScenarioExportService::class);
@@ -1413,13 +1404,13 @@ class MultiFormatExportAndHistoryTest extends TestCase
         $zip = new ZipArchive();
         $zip->open($tempPptx);
 
-        for ($i = 1; $i <= 5; $i++) {
-            $this->assertNotFalse($zip->locateName("ppt/slides/slide{$i}.xml"), "Slide {$i} XML must exist.");
-            $this->assertNotFalse($zip->locateName("ppt/notesSlides/notesSlide{$i}.xml"), "Notes slide {$i} XML must exist.");
-        }
+        $this->assertNotFalse($zip->locateName('ppt/slides/slide2.xml'));
+        $this->assertFalse($zip->locateName('ppt/slides/slide3.xml'));
+        $this->assertNotFalse($zip->locateName('ppt/notesSlides/notesSlide2.xml'));
 
         $slide1Xml = $zip->getFromName('ppt/slides/slide1.xml');
         $this->assertStringContainsString('Пользовательский слайд 1: Введение в тему', $slide1Xml);
+        $this->assertStringContainsString('Слайд 1 / 2', $slide1Xml);
 
         $notes1Xml = $zip->getFromName('ppt/notesSlides/notesSlide1.xml');
         $this->assertStringContainsString('Уникальная авторская заметка к первому слайду', $notes1Xml);
