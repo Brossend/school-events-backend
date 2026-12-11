@@ -231,6 +231,15 @@
         </tbody>
     </table>
 
+    @php
+        $cardItems = $printableCards;
+        if (empty($cardItems) && !empty($materialsPayload['printable_cards'])) {
+            $cardItems = $materialsPayload['printable_cards'];
+        } elseif (empty($cardItems) && !empty($materialsPayload['cards'])) {
+            $cardItems = $materialsPayload['cards'];
+        }
+    @endphp
+
     @if(!empty($cardItems) && is_array($cardItems))
     <div class="page-break"></div>
 
@@ -243,14 +252,6 @@
 
     <div class="section-title">2. Карточки заданий для малых групп и учащихся</div>
 
-    @php
-        $cardItems = $printableCards;
-        if (empty($cardItems) && !empty($materialsPayload['printable_cards'])) {
-            $cardItems = $materialsPayload['printable_cards'];
-        } elseif (empty($cardItems) && !empty($materialsPayload['cards'])) {
-            $cardItems = $materialsPayload['cards'];
-        }
-    @endphp
 
         @foreach($cardItems as $cIndex => $card)
             @php
@@ -299,6 +300,13 @@
         @endforeach
     @endif
 
+    @php
+        $handoutItems = $handouts;
+        if (empty($handoutItems) && !empty($materialsPayload['handouts'])) {
+            $handoutItems = $materialsPayload['handouts'];
+        }
+    @endphp
+
     @if(!empty($handoutItems) && is_array($handoutItems))
     <div class="page-break"></div>
 
@@ -311,12 +319,6 @@
 
     <div class="section-title">3. Раздаточные материалы и маршрутные листы</div>
 
-    @php
-        $handoutItems = $handouts;
-        if (empty($handoutItems) && !empty($materialsPayload['handouts'])) {
-            $handoutItems = $materialsPayload['handouts'];
-        }
-    @endphp
 
         @foreach($handoutItems as $hIndex => $handout)
             @php

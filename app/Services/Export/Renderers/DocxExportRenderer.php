@@ -466,13 +466,15 @@ class DocxExportRenderer implements ExportRendererInterface
             $teacherName = $signoff->user?->name ?? 'Педагог-организатор';
             $confirmedAt = $signoff->confirmed_at ? $signoff->confirmed_at->format('d.m.Y H:i:s') : date('d.m.Y H:i:s');
             $ip = $signoff->ip_address ?? '127.0.0.1';
-            $notes = $signoff->teacher_notes ?: 'Замечаний нет. Сценарий проверен и допущен к проведению.';
+            $notes = trim((string) $signoff->teacher_notes);
 
             $stCell->addText('ОТМЕТКА О ПРОВЕРКЕ И СОГЛАСОВАНИИ', ['bold' => true, 'color' => '2B6CB0', 'size' => 11], ['spaceAfter' => 60]);
             $stCell->addText("Педагог: {$teacherName} | Организация: " . ($school?->name ?? 'Школьные события'), $boldText, ['spaceAfter' => 40]);
             $stCell->addText("Дата и время согласования: {$confirmedAt} UTC | IP-адрес: {$ip}", $tableCellFont, ['spaceAfter' => 40]);
             $stCell->addText("Чек-лист: Безопасность [✓] | Хронометраж [✓] | Культурно-исторический контекст [✓]", ['bold' => true, 'color' => '2F855A', 'size' => 10], ['spaceAfter' => 40]);
-            $stCell->addText("Комментарий педагога: {$notes}", $italicText, ['spaceAfter' => 40]);
+            if ($notes !== '') {
+                $stCell->addText("Комментарий педагога: {$notes}", $italicText, ['spaceAfter' => 40]);
+            }
         } else {
             $stCell->addText('СОГЛАСОВАНИЕ НЕ ЗАФИКСИРОВАНО', ['bold' => true, 'color' => 'C53030', 'size' => 11]);
         }

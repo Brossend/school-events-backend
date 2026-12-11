@@ -79,6 +79,7 @@ class PptxExportRenderer implements ExportRendererInterface
     {
         $rawSlides = $payload['materials']['presentation_slides'] ?? $payload['presentation_slides'] ?? [];
         $verifiedClaims = [];
+        $sourceBullets = [];
         foreach ($claims as $claim) {
             if (! is_array($claim)) {
                 continue;
@@ -86,8 +87,17 @@ class PptxExportRenderer implements ExportRendererInterface
 
             $id = $claim['claim_id'] ?? $claim['id'] ?? null;
             $evidence = $claim['evidence_records'] ?? [];
-            if (is_string($id) && ($claim['server_verification_status'] ?? null) === 'verified_authentic' && is_array($evidence) && $evidence !== []) {
+            $verified = ($claim['server_verification_status'] ?? null) === 'verified_authentic' && is_array($evidence) && $evidence !== [];
+            if (is_string($id) && $verified) {
                 $verifiedClaims[$id] = true;
+            }
+
+            $text = trim((string) ($claim['claim_text'] ?? $claim['text'] ?? ''));
+            if ($text !== '') {
+                $sourceTitle = $verified ? trim((string) ($evidence[0]['source_title'] ?? '')) : '';
+                $sourceBullets[] = $verified
+                    ? $text.($sourceTitle !== '' ? ' · '.$sourceTitle : ' · Источник проверен')
+                    : $text.' · Требует проверки';
             }
         }
 
@@ -142,6 +152,16 @@ class PptxExportRenderer implements ExportRendererInterface
         foreach (array_chunk($plan, 5) as $items) {
             $slides[] = [
                 'title' => 'Ход мероприятия',
+                'subtitle' => '',
+                'bullets' => $items,
+                'provenance_tag' => null,
+                'speaker_notes' => '',
+            ];
+        }
+
+        foreach (array_chunk(array_values(array_unique($sourceBullets)), 3) as $items) {
+            $slides[] = [
+                'title' => 'Источники и факты',
                 'subtitle' => '',
                 'bullets' => $items,
                 'provenance_tag' => null,

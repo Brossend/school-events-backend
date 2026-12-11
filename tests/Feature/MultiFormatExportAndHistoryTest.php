@@ -1017,9 +1017,9 @@ class MultiFormatExportAndHistoryTest extends TestCase
         $pptxZip->close();
         @unlink($tempPptx);
 
-        $this->assertStringContainsString('Подлинно', $combinedPptxXml);
+        $this->assertStringContainsString($this->source->title, $combinedPptxXml);
         $this->assertStringContainsString('Требует проверки', $combinedPptxXml);
-        $this->assertStringContainsString('Исторические свидетельства (требуется проверка)', $combinedPptxXml);
+        $this->assertStringContainsString('Источники и факты', $combinedPptxXml);
         $this->assertStringContainsString('События 1612 года', $combinedPptxXml);
     }
 
