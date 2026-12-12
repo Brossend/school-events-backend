@@ -6,7 +6,6 @@ namespace Tests\Feature;
 
 use App\Services\Llm\GenerationOutputValidator;
 use App\Services\Llm\LiteLlmProvider;
-use App\Services\Llm\LlmProviderException;
 use App\Services\Llm\PedagogicalQualityGate;
 use App\Services\Llm\ScenarioQualityValidator;
 use App\Services\Llm\ScenarioRepairPlanner;
@@ -133,19 +132,15 @@ class OfflineCardRepairTest extends TestCase
         Http::fake(['https://gateway.example.test/v1/chat/completions' => $sequence]);
     }
 
-    public function test_provider_rechecks_templates_and_provenance_after_both_repairs(): void
+    public function test_writer_rechecks_templates_and_leaves_history_for_expert_after_both_repairs(): void
     {
         $request = LiteLlmProviderTest::requestFixture();
         $payload = LiteLlmProviderTest::readyPayload($request);
         $payload['materials']['printable_cards'][4]['front_text'] .= ' Числовой ключ: 3 комплекта, расход 15/9, остаток 3/3.';
         $this->fakeProvider($payload, [$this->cardPatch(str_repeat('__LLM_WRITE_FRONT__ ', 10)), $this->cardPatch($this->correction().' В 1612 году Минин и Пожарский освободили Москву.')]);
-        try {
-            app(LiteLlmProvider::class)->generate($request);
-            $this->fail('Unsupported history certified');
-        } catch (LlmProviderException $e) {
-            $this->assertSame('VALIDATION_FAILED', $e->errorCode);
-            $this->assertStringContainsString('UNSUPPORTED_CULTURAL_TEXT', $e->getMessage());
-        }
+        $result = app(LiteLlmProvider::class)->generate($request);
+        $this->assertStringContainsString('1612', json_encode($result['output_payload']));
+        $this->assertSame(2, $result['repair_count']);
         Http::assertSentCount(3);
     }
 

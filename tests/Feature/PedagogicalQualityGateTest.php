@@ -9,7 +9,6 @@ use App\Models\School;
 use App\Models\SchoolMembership;
 use App\Models\TeacherSignoff;
 use App\Models\User;
-use App\Services\Llm\CulturalTextCoverage;
 use App\Services\Llm\LiteLlmProvider;
 use App\Services\Llm\PedagogicalQualityGate;
 use App\Services\Llm\PedagogicalTaskBrief;
@@ -31,12 +30,6 @@ class PedagogicalQualityGateTest extends TestCase
     private function codes(array $report): array
     {
         return array_column($report['findings'], 'code');
-    }
-
-    private function trusted(): array
-    {
-        return [['id' => 'fixture-live-claim', 'claim_text' => '4 ноября — День народного единства в Российской Федерации.',
-            'evidence_records' => [['event_source_id' => 'fixture-source', 'source_title' => 'Нормативный источник', 'citation_locator' => 'Статья 1', 'verification_status' => 'verified_authentic']]]];
     }
 
     public function test_original_live_budget_time_and_baskets_are_rejected(): void
@@ -103,38 +96,16 @@ class PedagogicalQualityGateTest extends TestCase
     }
 
     #[DataProvider('textPaths')]
-    public function test_history_is_detected_in_every_text_section_even_with_empty_claim_array(string $path): void
+    public function test_years_in_narrative_are_sent_for_expert_review_without_regex_verdict(string $path): void
     {
         $p = LiteLlmProviderTest::readyPayload(LiteLlmProviderTest::requestFixture());
         data_set($p, $path, 'В 1612 году Минин и Пожарский освободили Москву.');
-        $p['cultural_claims'] = [];
-        $r = app(PedagogicalQualityGate::class)->assess($p, $this->trusted());
-        $this->assertSame('blocked', $r['status']);
-        $finding = collect($r['findings'])->first(fn ($f) => $f['code'] === 'UNSUPPORTED_CULTURAL_TEXT' && $f['path'] === '$.'.$path);
-        $this->assertSame('$.'.$path, $finding['path']);
-        $this->assertStringContainsString('1612', $finding['text']);
+        $gate = app(PedagogicalQualityGate::class);
+        $r = $gate->assess($p);
+        $this->assertNotContains('UNSUPPORTED_CULTURAL_TEXT', $this->codes($r));
+        $this->assertStringContainsString('1612', $gate->strings($p)['$.'.$path]);
         $this->assertFalse($r['cultural_coverage']['whole_document_verified']);
-    }
-
-    public function test_exact_claim_does_not_certify_adjacent_history_or_other_text(): void
-    {
-        $coverage = app(CulturalTextCoverage::class)->assess(['$.date' => $this->trusted()[0]['claim_text'], '$.notes' => 'Минин и Пожарский возглавили ополчение.'], $this->trusted());
-        $this->assertCount(1, $coverage['supported_assertions']);
-        $this->assertCount(1, $coverage['findings']);
-        $this->assertSame('requires_review', $coverage['status']);
-        $this->assertFalse($coverage['complete']);
-    }
-
-    public function test_revoked_or_missing_evidence_no_longer_supports_exact_claim(): void
-    {
-        $trusted = $this->trusted();
-        $trusted[0]['evidence_records'][0]['verification_status'] = 'unverified';
-        $r = app(CulturalTextCoverage::class)->assess(['$.notes' => $trusted[0]['claim_text']], $trusted);
-        $this->assertCount(0, $r['supported_assertions']);
-        $this->assertSame('requires_review', $r['status']);
-        $r = app(CulturalTextCoverage::class)->assess(['$.notes' => 'Общеизвестное утверждение без имени и года.'], []);
-        $this->assertSame('requires_review', $r['status']);
-        $this->assertFalse($r['whole_document_verified']);
+        $this->assertSame('not_performed', $r['expert_assessment']);
     }
 
     public function test_empty_cards_markers_handouts_and_numeric_equality_cannot_pass(): void
@@ -242,17 +213,6 @@ class PedagogicalQualityGateTest extends TestCase
         $this->assertArrayNotHasKey('verified_solution', $brief);
         $this->assertSame(10, $brief['logistics']['groups']);
         $this->assertSame(30, $brief['logistics']['main_stage_minutes']);
-    }
-
-    public function test_typed_server_timestamp_is_metadata_but_prose_is_not_exempt(): void
-    {
-        $path = '$.cultural_claims.0.evidence_records.0.verified_at';
-        $coverage = app(CulturalTextCoverage::class)->assess([$path => '2026-10-30T16:56:09+00:00'], []);
-        $this->assertSame([], $coverage['findings']);
-        $this->assertSame(1, $coverage['scanned_string_count']);
-        $this->assertSame('requires_review', $coverage['status']);
-        $coverage = app(CulturalTextCoverage::class)->assess([$path => 'В 1612 году Минин и Пожарский возглавили ополчение.'], []);
-        $this->assertSame('UNSUPPORTED_CULTURAL_TEXT', $coverage['findings'][0]['code']);
     }
 
     public function test_stage_direction_with_complete_quoted_speech_is_ready_but_direction_alone_is_not(): void

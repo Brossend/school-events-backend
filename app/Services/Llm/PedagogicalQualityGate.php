@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 /** An additional gate, never a replacement for schema, moderation or provenance. */
 class PedagogicalQualityGate
 {
-    public const VERSION = 'quality-2.3.6';
+    public const VERSION = 'quality-3.0.0';
 
     public function strings(array $payload, string $path = '$'): array
     {
@@ -234,10 +234,8 @@ class PedagogicalQualityGate
             }
             $add('FAMILY_CONTENT_REVIEW', '$.activities', '', 'Проверьте хронометраж, участие взрослых и парную работу без родственников.', 'review');
         }
-        $coverage = app(CulturalTextCoverage::class)->assess($strings, $trusted);
-        foreach ($coverage['findings'] as $f) {
-            $findings[] = $f;
-        }
+        $coverage = ['status' => 'requires_review', 'complete' => false, 'whole_document_verified' => false,
+            'scanned_string_count' => count($strings), 'supported_assertions' => [], 'findings' => []];
         $errors = count(array_filter($findings, fn ($f) => $f['severity'] === 'error'));
 
         return ['gate_version' => self::VERSION, 'status' => $errors ? 'blocked' : 'requires_review',
@@ -275,9 +273,31 @@ class PedagogicalQualityGate
 
     public function forRevision(ScenarioRevision $revision): array
     {
-        $request = $revision->scenario?->scenarioRequest;
-        $trusted = $request ? app(TrustedGenerationContext::class)->forRequest($request)['cultural_provenance']['claims'] ?? [] : [];
+        $report = $this->assess($revision->content_payload ?? []);
+        $edited = $revision->version_number > 1;
+        $original = $edited ? $revision->scenario?->revisions()->where('version_number', 1)->first() : $revision;
+        $run = $original?->sourceGenerationRun;
+        if ($run?->provider_name !== 'litellm') {
+            return $report;
+        }
+        $review = json_decode((string) $run->sanitized_prompt, true)['ai_review'] ?? null;
+        if (! $review) {
+            return $report;
+        }
+        $pending = $review['findings'];
+        if ($edited) {
+            // Carry forward unresolved text even when the teacher moves it.
+            $strings = $this->strings($revision->content_payload ?? []);
+            $pending = array_values(array_filter($pending, static fn (array $f) => $f['text'] === '' || in_array($f['text'], $strings, true)));
+            $review = ['status' => 'edited', 'corrected' => 0, 'cycles' => 0, 'checks' => []];
+        }
+        unset($review['findings']);
+        $report['ai_review'] = $review;
+        if ($pending) {
+            $report['findings'] = [...$pending, ...$report['findings']];
+            $report['status'] = 'blocked';
+        }
 
-        return $this->assess($revision->content_payload ?? [], $trusted);
+        return $report;
     }
 }

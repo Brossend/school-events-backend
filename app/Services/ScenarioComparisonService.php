@@ -97,6 +97,13 @@ class ScenarioComparisonService
             return false;
         }
         $claims = $comparison->variant_b_payload['cultural_claims'] ?? [];
+        if (! $claims && ($comparison->differences_summary['evidence_gate_status'] ?? null) === 'EXPLORATION') {
+            $revision = ScenarioRevision::find($comparison->variant_b_revision_id);
+
+            $report = $revision ? app(PedagogicalQualityGate::class)->forRevision($revision) : null;
+
+            return ($report['ai_review']['status'] ?? null) === 'passed' && $report['status'] !== 'blocked';
+        }
         if (! $claims || collect($claims)->contains(fn ($claim) => ($claim['server_verification_status'] ?? '') !== 'verified_authentic')) {
             return false;
         }

@@ -12,6 +12,7 @@ use App\Services\Llm\LiteLlmProvider;
 use App\Services\Llm\LlmProviderException;
 use App\Services\Llm\LlmProviderInterface;
 use App\Services\Llm\MockLlmProvider;
+use App\Services\Llm\ReviewedScenarioProvider;
 use App\Services\Llm\ScenarioOutputTemplate;
 use App\Services\Llm\ScenarioPromptBuilder;
 use App\Services\Llm\ScenarioQualityValidator;
@@ -94,7 +95,7 @@ class LiteLlmProviderTest extends TestCase
 
     public function test_configuration_selects_provider_without_hidden_fallback(): void
     {
-        $this->assertInstanceOf(LiteLlmProvider::class, app(LlmProviderInterface::class));
+        $this->assertInstanceOf(ReviewedScenarioProvider::class, app(LlmProviderInterface::class));
         config(['llm.provider' => 'mock']);
         $this->assertInstanceOf(MockLlmProvider::class, app(LlmProviderInterface::class));
         config(['llm.provider' => 'unknown']);

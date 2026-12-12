@@ -37,8 +37,9 @@ class ComparisonGenerationService
             $context = app(TrustedGenerationContext::class)->forRequest($request);
             $request->context_snapshot = $context;
             $cultural = $comparison->comparison_type === 'cultural_context';
-            $available = ! $cultural || ! empty($context['cultural_provenance']['claims']);
-            $modes = $cultural ? ['A' => 'without_cultural_context', 'B' => 'with_cultural_context'] : ['A' => 'universal', 'B' => 'personalized'];
+            $exploration = $cultural && empty($context['cultural_provenance']['claims']) && config('llm.provider') === 'litellm';
+            $available = ! $cultural || $exploration || ! empty($context['cultural_provenance']['claims']);
+            $modes = $cultural ? ['A' => 'without_cultural_context', 'B' => $exploration ? 'cultural_exploration' : 'with_cultural_context'] : ['A' => 'universal', 'B' => 'personalized'];
             $pairs = [];
             $provider = app(VariantLlmProviderInterface::class);
             foreach ($modes as $key => $mode) {
@@ -64,13 +65,13 @@ class ComparisonGenerationService
                 app(GenerationOutputValidator::class)->validate($result['output_payload']);
                 app(ScenarioSemanticValidator::class)->validate($result['output_payload'], $context);
                 $normalized = app(ServerNormalizationService::class)->normalize($result['output_payload'], app(TrustedGenerationContext::class)->forRequest($variantRequest));
-                if ($cultural && $key === 'B' && (empty($normalized['cultural_claims'])
+                if ($cultural && ! $exploration && $key === 'B' && (empty($normalized['cultural_claims'])
                     || collect($normalized['cultural_claims'])->contains(fn ($claim) => $claim['server_verification_status'] !== 'verified_authentic'))) {
                     throw new LlmProviderException('LLM_PROVENANCE_MISSING', 'Культурный вариант не сохранил допустимые доказательства.');
                 }
                 $pairs[$key] = [$variantRequest, $run, $normalized];
             }
-            DB::transaction(function () use ($comparison, $pairs, $available, $cultural) {
+            DB::transaction(function () use ($comparison, $pairs, $available, $cultural, $exploration) {
                 $locked = ScenarioComparison::lockForUpdate()->findOrFail($comparison->id);
                 if ($locked->status !== 'pending') {
                     throw new LlmProviderException('LLM_EXECUTION_INTERRUPTED', 'Сравнение уже завершено или прервано.');
@@ -97,8 +98,11 @@ class ComparisonGenerationService
                         'variant_b' => $pairs['B'][2]['pedagogical_goal'] ?? 'Недоступен без подтверждённых источников.']];
                 if ($cultural) {
                     $summary['regional_component'] = ['variant_a' => 'Без культурных утверждений', 'variant_b' => $available ? 'Утверждения привязаны к серверным доказательствам' : 'Нет подтверждённых источников'];
+                    if ($exploration) {
+                        $summary['regional_component']['variant_b'] = 'Исследование культуры без подтверждённых утверждений';
+                    }
                     $summary['is_cultural_available'] = $available;
-                    $summary['evidence_gate_status'] = $available ? 'VERIFIED_AUTHENTIC' : 'UNAVAILABLE_NO_PROVENANCE';
+                    $summary['evidence_gate_status'] = $exploration ? 'EXPLORATION' : ($available ? 'VERIFIED_AUTHENTIC' : 'UNAVAILABLE_NO_PROVENANCE');
                 }
                 $locked->update([...$fields, 'differences_summary' => $summary, 'is_cultural_available' => $available, 'status' => 'completed']);
             });

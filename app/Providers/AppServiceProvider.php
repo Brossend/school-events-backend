@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Policies\SchoolInvitationPolicy;
-use App\Services\Llm\LiteLlmProvider;
 use App\Services\Llm\LlmProviderInterface;
 use App\Services\Llm\LlmRuntime;
 use App\Services\Llm\MockLlmProvider;
+use App\Services\Llm\ReviewedScenarioProvider;
 use App\Services\Llm\VariantLlmProviderInterface;
 use App\Services\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -35,7 +35,7 @@ class AppServiceProvider extends ServiceProvider
             $metadata = LlmRuntime::metadata();
 
             return $app->make($metadata['provider_name'] === 'mock'
-                ? MockLlmProvider::class : LiteLlmProvider::class);
+                ? MockLlmProvider::class : ReviewedScenarioProvider::class);
         });
         $this->app->bind(VariantLlmProviderInterface::class,
             fn ($app) => $app->make(LlmProviderInterface::class));

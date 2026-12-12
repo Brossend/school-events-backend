@@ -33,7 +33,7 @@ class RequestedScenarioValidator
             || ($payload['target_audience']['participants_count_max'] ?? 0) < $request->participants_count) {
             $errors['RULE_REQUEST_PARTICIPANTS'] = 'Результат не соответствует возрасту или количеству участников.';
         }
-        if (in_array($mode, ['universal', 'without_cultural_context'], true) && ! empty($payload['cultural_claims'])) {
+        if (in_array($mode, ['universal', 'without_cultural_context', 'cultural_exploration'], true) && ! empty($payload['cultural_claims'])) {
             $errors['RULE_MODE_CULTURAL_CLAIMS'] = 'Вариант без культурного контекста не может содержать культурные утверждения.';
         }
         if ($mode === 'with_cultural_context' || ! empty($payload['cultural_claims'])) {

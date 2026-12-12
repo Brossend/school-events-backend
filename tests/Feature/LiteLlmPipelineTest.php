@@ -14,6 +14,8 @@ use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Services\Llm\ComparisonGenerationService;
 use App\Services\Llm\LlmRuntime;
+use App\Services\Llm\PedagogicalQualityGate;
+use App\Services\Llm\ReviewedScenarioProvider;
 use App\Services\ScenarioComparisonService;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +60,10 @@ class LiteLlmPipelineTest extends TestCase
             Http::preventStrayRequests();
             $request = $this->requestFixture($scale);
             $payload = LiteLlmProviderTest::readyPayload($request);
-            Http::fake(['*' => function () use ($payload) {
+            Http::fake(['*' => function ($httpRequest) use ($payload) {
+                if ($httpRequest['response_format']['json_schema']['name'] === 'school_expert_review') {
+                    return Http::response($this->review());
+                }
                 $this->assertSame(0, DB::transactionLevel());
 
                 return Http::response(LiteLlmProviderTest::completion($payload));
@@ -71,13 +76,13 @@ class LiteLlmPipelineTest extends TestCase
             $this->assertSame('completed', $run->status);
             $this->assertSame('litellm', $run->provider_name);
             $this->assertSame('actual-resolved-model', $run->model_identifier);
-            $this->assertSame(17, $run->prompt_tokens);
+            $this->assertSame(34, $run->prompt_tokens);
             $this->assertSame(1, Scenario::where('scenario_request_id', $request->id)->count());
             $scenario = Scenario::where('scenario_request_id', $request->id)->firstOrFail();
             $this->assertSame(1, $scenario->currentRevision->version_number);
             $this->assertSame($scale, $scenario->currentRevision->format['scale']);
             $this->assertNotNull($scenario->currentRevision->moderationState);
-            Http::assertSentCount(1);
+            Http::assertSentCount(2);
         }
     }
 
@@ -107,7 +112,7 @@ class LiteLlmPipelineTest extends TestCase
     public function test_same_http_idempotency_key_reuses_paid_result_and_metadata(): void
     {
         $request = $this->requestFixture();
-        Http::fake(['*' => Http::response(LiteLlmProviderTest::completion(LiteLlmProviderTest::readyPayload($request)))]);
+        Http::fake(['*' => Http::sequence()->push(LiteLlmProviderTest::completion(LiteLlmProviderTest::readyPayload($request)))->push($this->review())]);
         $key = (string) Str::uuid();
         $this->actingAs($this->teacher, 'web');
         $headers = ['X-School-Id' => $this->school->id, 'Idempotency-Key' => $key];
@@ -117,9 +122,9 @@ class LiteLlmPipelineTest extends TestCase
         $this->assertSame('litellm', GenerationRun::findOrFail($runId)->provider_name);
         $scenario = Scenario::where('scenario_request_id', $request->id)->firstOrFail();
         $this->getJson('/api/v1/scenarios/'.$scenario->id, ['X-School-Id' => $this->school->id])
-            ->assertOk()->assertJsonPath('data.generation.provider_name', 'litellm')
+            ->assertOk()->assertJsonPath('data.quality_review.ai_review.status', 'passed')->assertJsonPath('data.generation.provider_name', 'litellm')
             ->assertJsonPath('data.generation.model_identifier', 'actual-resolved-model');
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
     }
 
     public function test_ab_is_durable_idempotent_and_generates_two_distinct_prompts_outside_transactions(): void
@@ -130,6 +135,9 @@ class LiteLlmPipelineTest extends TestCase
         $prompts = [];
         Http::fake(['*' => function ($httpRequest) use ($request, &$prompts) {
             $this->assertSame(0, DB::transactionLevel());
+            if ($httpRequest['response_format']['json_schema']['name'] === 'school_expert_review') {
+                return Http::response($this->review());
+            }
             $prompts[] = $httpRequest['messages'][0]['content'];
 
             return Http::response(LiteLlmProviderTest::completion(LiteLlmProviderTest::readyPayload($request)));
@@ -148,12 +156,12 @@ class LiteLlmPipelineTest extends TestCase
         $this->assertNotNull($comparison->variant_a_revision_id);
         $this->assertNotNull($comparison->variant_b_revision_id);
         $this->assertNotSame($prompts[0], $prompts[1]);
-        Http::assertSentCount(2);
+        Http::assertSentCount(4);
         foreach ($comparison->differences_summary['generation_run_ids'] as $runId) {
             $this->assertSame('actual-resolved-model', GenerationRun::findOrFail($runId)->model_identifier);
         }
         $this->assertSame($comparison->id, $service->createComparison($this->school, $this->teacher, $request, 'universal_vs_personalized', true, $key)->id);
-        Http::assertSentCount(2);
+        Http::assertSentCount(4);
     }
 
     public function test_ab_partial_failure_preserves_usage_and_never_claims_completed(): void
@@ -161,14 +169,14 @@ class LiteLlmPipelineTest extends TestCase
         config(['queue.default' => 'redis']);
         Queue::fake();
         $request = $this->requestFixture();
-        Http::fake(['*' => Http::sequence()->push(LiteLlmProviderTest::completion(LiteLlmProviderTest::readyPayload($request)))->push([], 401)]);
+        Http::fake(['*' => Http::sequence()->push(LiteLlmProviderTest::completion(LiteLlmProviderTest::readyPayload($request)))->push($this->review())->push([], 401)]);
         $comparison = app(ScenarioComparisonService::class)->createComparison($this->school, $this->teacher, $request, 'universal_vs_personalized', true);
         app(ComparisonGenerationService::class)->execute($comparison->id);
         $comparison->refresh();
         $this->assertSame('failed', $comparison->status);
         $this->assertNull($comparison->variant_a_scenario_id);
         $runA = GenerationRun::findOrFail($comparison->differences_summary['generation_run_ids']['A']);
-        $this->assertSame(17, $runA->prompt_tokens);
+        $this->assertSame(34, $runA->prompt_tokens);
         $this->assertSame('failed', $runA->status);
         $this->assertSame('LLM_AUTHENTICATION_FAILED', $comparison->differences_summary['error_code']);
     }
@@ -194,5 +202,112 @@ class LiteLlmPipelineTest extends TestCase
         $this->assertSame('litellm', $run->provider_name);
         $this->assertSame(0, Scenario::where('scenario_request_id', $request->id)->count());
         Http::assertNothingSent();
+    }
+
+    private function review(?string $replacement = null, string $path = '$.materials.presentation_slides.0.bullet_points.0'): array
+    {
+        $checks = array_fill_keys(ReviewedScenarioProvider::CHECKS, 'ok');
+        $issues = [];
+        if ($replacement !== null) {
+            $checks['facts'] = 'fix';
+            $issues[] = ['category' => 'facts', 'path' => $path, 'reason' => 'Уточните исторический факт.', 'replacement' => $replacement];
+        }
+
+        return LiteLlmProviderTest::completion(compact('checks', 'issues'));
+    }
+
+    private function reviewedDraft(array $responses): array
+    {
+        config(['llm.repair_passes' => 2, 'llm.max_attempts' => 1]);
+        $request = $this->requestFixture();
+        $payload = LiteLlmProviderTest::readyPayload($request);
+        $payload['materials']['presentation_slides'][0]['bullet_points'][0] = 'Первая Конституция РФ была принята в 1993 году.';
+        $sequence = Http::sequence()->push(LiteLlmProviderTest::completion($payload));
+        foreach ($responses as $response) {
+            $sequence->push($response, $response === null ? 503 : 200);
+        }
+        Http::fake(['*' => $sequence]);
+        $run = GenerationRun::create(['scenario_request_id' => $request->id, ...LlmRuntime::metadata(), 'status' => 'queued', 'attempts' => 0, 'created_at' => now()]);
+        app()->call([new ExecuteGenerationRunJob($run->id), 'handle']);
+        $this->assertSame('completed', $run->refresh()->status, $run->error_message ?? '');
+        $revision = Scenario::where('scenario_request_id', $request->id)->firstOrFail()->currentRevision;
+
+        return [$revision, app(PedagogicalQualityGate::class)->forRevision($revision)];
+    }
+
+    public function test_review_repairs_and_rechecks_without_a_claim_registry(): void
+    {
+        $fixed = 'Действующая Конституция Российской Федерации принята в 1993 году.';
+        [$revision,$report] = $this->reviewedDraft([$this->review($fixed, 'materials.presentation_slides[0].bullet_points[0]'), $this->review()]);
+        $this->assertSame('passed', $report['ai_review']['status']);
+        $this->assertSame(1, $report['ai_review']['corrected']);
+        $this->assertSame($fixed, $revision->content_payload['materials']['presentation_slides'][0]['bullet_points'][0]);
+        $this->assertFalse(app(PedagogicalQualityGate::class)->blocksUse($revision));
+        Http::assertSentCount(3);
+    }
+
+    public function test_two_repairs_leave_unresolved_draft_blocked(): void
+    {
+        [$revision,$report] = $this->reviewedDraft([$this->review('Уточняем формулировку по источнику.'), $this->review('Сопоставьте тексты документов.'), $this->review('Третий вариант недопустим.')]);
+        $this->assertSame('needs_revision', $report['ai_review']['status']);
+        $this->assertSame(2, $report['ai_review']['cycles']);
+        $this->assertSame(0, $report['ai_review']['corrected']);
+        $this->assertTrue(app(PedagogicalQualityGate::class)->blocksUse($revision));
+        Http::assertSentCount(4);
+    }
+
+    public function test_review_outage_does_not_discard_draft_or_show_pass(): void
+    {
+        [, $report] = $this->reviewedDraft([null]);
+        $this->assertSame('unavailable', $report['ai_review']['status']);
+        $this->assertSame([], $report['ai_review']['checks']);
+    }
+
+    public function test_malformed_review_is_never_an_approval(): void
+    {
+        [, $report] = $this->reviewedDraft([LiteLlmProviderTest::completion(['checks' => [], 'issues' => []])]);
+        $this->assertSame('unavailable', $report['ai_review']['status']);
+    }
+
+    public function test_expert_cannot_override_timing(): void
+    {
+        [$revision,$report] = $this->reviewedDraft([$this->review('99', '$.format.total_duration_minutes')]);
+        $this->assertSame(45, $revision->total_duration_minutes);
+        $this->assertSame('blocked', $report['status']);
+    }
+
+    public function test_cultural_study_is_available_without_certifying_an_invented_source(): void
+    {
+        config(['queue.default' => 'redis']);
+        Queue::fake();
+        $request = $this->requestFixture();
+        $scenario = LiteLlmProviderTest::completion(LiteLlmProviderTest::readyPayload($request));
+        Http::fake(['*' => Http::sequence()->push($scenario)->push($this->review())->push($scenario)->push($this->review())]);
+        $service = app(ScenarioComparisonService::class);
+        $comparison = $service->createComparison($this->school, $this->teacher, $request, 'cultural_context', true);
+        app(ComparisonGenerationService::class)->execute($comparison->id);
+        $comparison->refresh();
+        $this->assertSame('completed', $comparison->status);
+        $this->assertSame('EXPLORATION', $comparison->differences_summary['evidence_gate_status']);
+        $this->assertTrue($service->isCulturalAvailable($comparison));
+        $this->assertEmpty($comparison->variant_b_payload['cultural_claims']);
+        Http::assertSentCount(4);
+    }
+
+    public function test_edited_revision_does_not_inherit_approval_or_clear_an_unchanged_error(): void
+    {
+        [$revision] = $this->reviewedDraft([$this->review('')]);
+        $edited = $revision->replicate();
+        $edited->version_number = 2;
+        $edited->source_generation_run_id = null;
+        $edited->content_payload = ['concept' => 'Обновлённая тема'] + $revision->content_payload;
+        $gate = app(PedagogicalQualityGate::class);
+        $report = $gate->forRevision($edited);
+        $this->assertSame('edited', $report['ai_review']['status']);
+        $this->assertSame('blocked', $report['status']);
+        $fixed = $edited->content_payload;
+        $fixed['materials']['presentation_slides'][0]['bullet_points'][0] = 'Прочитайте статью документа.';
+        $edited->content_payload = $fixed;
+        $this->assertSame('requires_review', $gate->forRevision($edited)['status']);
     }
 }

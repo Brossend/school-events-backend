@@ -5606,6 +5606,28 @@ components:
         expert_assessment:
           type: string
           const: not_performed
+        ai_review:
+          type: object
+          required: [status, corrected, cycles, checks]
+          properties:
+            status:
+              type: string
+              enum: [passed, needs_revision, unavailable, edited]
+            corrected:
+              type: integer
+              minimum: 0
+            cycles:
+              type: integer
+              minimum: 0
+              maximum: 2
+            checks:
+              oneOf:
+                - type: object
+                  additionalProperties:
+                    type: string
+                    enum: [ok, fix]
+                - type: array
+                  maxItems: 0
         teacher_signoff_required:
           type: boolean
           const: true

@@ -88,7 +88,7 @@ class LiteLlmProvider implements VariantLlmProviderInterface
                 throw new LlmProviderException('VALIDATION_FAILED', json_encode($invalid->errors(), JSON_UNESCAPED_UNICODE), $second);
             }
 
-            return $second;
+            return [...$second, 'repair_count' => 1];
         }
 
         return $first;
@@ -138,7 +138,7 @@ class LiteLlmProvider implements VariantLlmProviderInterface
             app(RequestedScenarioValidator::class)->validate($last['output_payload'], $request, $mode);
             app(ScenarioQualityValidator::class)->validate($last['output_payload']);
 
-            return $this->withQualityReport($last, $trusted);
+            return [...$this->withQualityReport($last, $trusted), 'repair_count' => 2];
         } catch (ValidationException $invalid) {
             throw new LlmProviderException('VALIDATION_FAILED', json_encode($invalid->errors(), JSON_UNESCAPED_UNICODE), $last);
         }
@@ -235,6 +235,28 @@ class LiteLlmProvider implements VariantLlmProviderInterface
         }
 
         return preg_replace('/Bearer\s+[A-Za-z0-9._~+\/-]+/i', 'Bearer [REDACTED]', $value) ?? '';
+    }
+
+    public function reviewCompletion(array $messages, array $schema, float $budget): array
+    {
+        $result = $this->send('POST', '/chat/completions', [
+            'model' => LlmRuntime::metadata()['model_identifier'],
+            'messages' => $messages, 'temperature' => 0, 'max_tokens' => min(4000, config('llm.max_tokens')),
+            'stream' => false, 'num_retries' => 0, 'fallbacks' => [],
+            'response_format' => ['type' => 'json_schema', 'json_schema' => [
+                'name' => 'school_expert_review', 'strict' => true, 'schema' => $schema,
+            ]],
+        ], $budget);
+        $body = $result['body'];
+        $choice = $body['choices'][0] ?? [];
+        $content = $choice['message']['content'] ?? null;
+
+        return [
+            'prompt_tokens' => $this->tokenCount($body['usage']['prompt_tokens'] ?? null),
+            'completion_tokens' => $this->tokenCount($body['usage']['completion_tokens'] ?? null),
+            'review' => ($choice['finish_reason'] ?? '') === 'stop' && empty($choice['message']['refusal']) && is_string($content)
+                ? json_decode($this->sanitize($content), true) : null,
+        ];
     }
 
     private function send(string $method, string $path, ?array $payload = null, ?float $timeBudget = null): array
