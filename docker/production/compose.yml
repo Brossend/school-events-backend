@@ -22,6 +22,7 @@ services:
       retries: 12
   worker:
     <<: *app
+    networks: [private, llm_egress]
     command: [php, artisan, queue:work, redis, --sleep=2, --tries=1, --timeout=840, --max-time=3600]
     stop_grace_period: 900s
     depends_on: {app: {condition: service_healthy}}
@@ -91,6 +92,7 @@ networks:
     ipam:
       config: [{subnet: 172.30.40.0/24}]
   public: {}
+  llm_egress: {}
 volumes:
   postgres: {}
   redis: {}
