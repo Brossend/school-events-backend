@@ -252,7 +252,12 @@ class LiteLlmPipelineTest extends TestCase
     public function test_review_preview_is_read_only_until_selection_and_reject_persists(): void
     {
         $text = 'Прочитайте статью документа и обсудите её с классом.';
-        [$revision] = $this->reviewedDraft([$this->review(), $this->review($text), $this->review($text)]);
+        $editorResponse = LiteLlmProviderTest::completion([
+            'checks' => ['pedagogy' => 'fix'],
+            'issues' => [['category' => 'pedagogy', 'path' => 'materials.presentation_slides.0.bullet_points.0',
+                'reason' => 'Сделать задание конкретнее.', 'replacement' => $text]],
+        ]);
+        [$revision] = $this->reviewedDraft([$this->review(), $this->review($text), $editorResponse]);
         $scenario = $revision->scenario;
         $url = "/api/v1/scenarios/{$scenario->id}/revisions/1";
         $this->actingAs($this->teacher)->withHeader('If-Match', (string) $scenario->optimistic_lock_version);
