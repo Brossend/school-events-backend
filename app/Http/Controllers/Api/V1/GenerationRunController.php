@@ -64,6 +64,7 @@ class GenerationRunController extends Controller
         return ApiResponse::success([
             'id' => $run->id,
             'status' => $run->status,
+            'phase' => $run->status === 'running' && (json_decode((string) $run->sanitized_prompt, true)['phase'] ?? null) === 'review' ? 'review' : 'generation',
             'scenario_id' => $scenarioId,
             'revision_id' => $revisionId,
             'moderation_status' => $scenario?->currentRevision?->moderationState?->status ?? ($scenario ? 'pending_verification' : null),

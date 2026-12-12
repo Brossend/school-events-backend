@@ -583,6 +583,80 @@ paths:
                 $ref: '#/components/schemas/ScenarioMutationEnvelope'
         "409":
           description: Конфликт версий или попытка отредактировать устаревшую ревизию
+  /scenarios/{id}/revisions/{version}/ai-review:
+    get:
+      operationId: readRevisionAi
+      summary: Получить замечания без запуска ИИ
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Предложения для этой версии
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RevisionAiState'
+    post:
+      operationId: requestRevisionAi
+      summary: Запросить проверку, улучшение или отклонить предложения
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: If-Match
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [review, rewrite, reject] }
+                sections: { type: array, items: { type: string } }
+                wish: { type: string, maxLength: 800 }
+                proposal: { type: string }
+                indexes: { type: array, items: { type: integer } }
+      responses:
+        '200':
+          description: Предложения для этой версии
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RevisionAiState'
   /scenarios/{id}/revisions/{version}/verifications:
     get:
       summary: Результаты автоматической проверки ревизии (P0 и P1)
@@ -3033,6 +3107,7 @@ components:
             id:
               type: string
               format: uuid
+            phase: { type: string, enum: [generation, review] }
             status:
               type: string
               enum:
@@ -3396,12 +3471,40 @@ components:
               type: object
             quality_review:
               $ref: '#/components/schemas/QualityReview'
+    RevisionAiState:
+      type: object
+      required: [status, corrected, running, failed, empty, proposal, items]
+      properties:
+        status: { type: string }
+        corrected: { type: integer }
+        running: { type: string, nullable: true }
+        failed: { type: boolean }
+        empty: { type: boolean }
+        proposal: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            required: [section, path, text, message, replacement]
+            properties:
+              section: { type: string, nullable: true }
+              path: { type: string }
+              text: { type: string }
+              message: { type: string }
+              replacement: { type: string }
+              dismissed: { type: boolean }
     UpdateScenarioRevisionRequest:
       type: object
       description: Все поля опциональны для поддержки частичного обновления (Partial
         Edit). Непереданные поля наследуются сервером из текущей ревизии.
       additionalProperties: false
       properties:
+        ai_selection:
+          type: object
+          required: [proposal, indexes]
+          properties:
+            proposal: { type: string }
+            indexes: { type: array, items: { type: integer } }
         concept:
           type: string
           minLength: 30

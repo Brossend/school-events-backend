@@ -274,28 +274,18 @@ class PedagogicalQualityGate
     public function forRevision(ScenarioRevision $revision): array
     {
         $report = $this->assess($revision->content_payload ?? []);
-        $edited = $revision->version_number > 1;
-        $original = $edited ? $revision->scenario?->revisions()->where('version_number', 1)->first() : $revision;
-        $run = $original?->sourceGenerationRun;
-        if ($run?->provider_name !== 'litellm') {
-            return $report;
-        }
-        $review = json_decode((string) $run->sanitized_prompt, true)['ai_review'] ?? null;
+        $review = RevisionAi::read($revision)['review'];
         if (! $review) {
             return $report;
         }
         $pending = $review['findings'];
-        if ($edited) {
-            // Carry forward unresolved text even when the teacher moves it.
-            $strings = $this->strings($revision->content_payload ?? []);
-            $pending = array_values(array_filter($pending, static fn (array $f) => $f['text'] === '' || in_array($f['text'], $strings, true)));
-            $review = ['status' => 'edited', 'corrected' => 0, 'cycles' => 0, 'checks' => []];
-        }
         unset($review['findings']);
         $report['ai_review'] = $review;
         if ($pending) {
             $report['findings'] = [...$pending, ...$report['findings']];
-            $report['status'] = 'blocked';
+            if (in_array('error', array_column($pending, 'severity'), true)) {
+                $report['status'] = 'blocked';
+            }
         }
 
         return $report;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ReviewRevisionJob;
 use App\Jobs\RunVerificationJob;
 use App\Models\RevisionModerationState;
 use App\Models\Scenario;
@@ -13,6 +14,8 @@ use App\Models\ScenarioRevision;
 use App\Models\ScenarioStage;
 use App\Models\VerificationRun;
 use App\Services\Llm\PedagogicalQualityGate;
+use App\Services\Llm\ReviewedScenarioProvider;
+use App\Services\Llm\RevisionAi;
 use App\Services\Llm\ScenarioSchemaValidator;
 use App\Services\Llm\ScenarioSemanticValidator;
 use App\Services\Moderation\ModerationEngineService;
@@ -22,10 +25,51 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ScenarioRevisionController extends Controller
 {
+    public function ai(string $id, int $version, Request $request, TenantContext $tenant): JsonResponse
+    {
+        return DB::transaction(function () use ($id, $version, $request, $tenant) {
+            $scenario = Scenario::whereKey($id)->lockForUpdate()->firstOrFail();
+            $user = $request->user();
+            $school = $tenant->getSchoolId();
+            abort_unless($user->isSystemAdmin() || ($scenario->school_id === $school && ($user->id === $scenario->user_id || $user->hasSchoolRole($school, 'school_admin'))), 403);
+            $revision = $scenario->currentRevision;
+            abort_if(! $revision || $revision->version_number !== $version || $scenario->is_archived, 409);
+            $state = RevisionAi::read($revision);
+            if ($request->isMethod('post')) {
+                abort_if(isset($state['task']) || trim((string) $request->header('If-Match'), '"') !== (string) $scenario->optimistic_lock_version, 409);
+                $data = $request->validate([
+                    'action' => 'required|in:review,rewrite,reject',
+                    'sections' => 'required_if:action,rewrite|array|list|min:1|max:6',
+                    'sections.*' => 'string|distinct|in:'.implode(',', array_keys(ReviewedScenarioProvider::SECTIONS)),
+                    'wish' => 'nullable|string|max:800',
+                    'proposal' => 'required_if:action,reject|uuid',
+                    'indexes' => 'required_if:action,reject|array|list|min:1|max:100',
+                    'indexes.*' => 'integer|min:0|distinct',
+                ]);
+                if ($data['action'] === 'reject') {
+                    $state = RevisionAi::select($state, $data);
+                } else {
+                    unset($state['failed'],$state['empty']);
+                    $token = (string) Str::uuid();
+                    $state['task'] = ['id' => $token, 'kind' => $data['action'], 'expires' => time() + 240];
+                    ReviewRevisionJob::dispatch($revision->id, $token, $data['action'] === 'rewrite' ? $data['sections'] : [], $data['wish'] ?? '')->afterCommit();
+                }
+                RevisionAi::save($revision, $state);
+            }
+
+            return response()->json(['data' => [
+                'status' => $state['review']['status'] ?? 'unavailable', 'corrected' => $state['review']['corrected'] ?? 0,
+                'running' => $state['task']['kind'] ?? null, 'failed' => $state['failed'] ?? false, 'empty' => $state['empty'] ?? false,
+                'proposal' => $state['proposal'], 'items' => $state['items'],
+            ]]);
+        });
+    }
+
     /**
      * Patch a scenario revision: creates a new immutable revision N+1.
      */
@@ -88,6 +132,10 @@ class ScenarioRevisionController extends Controller
 
         // 2. Validate request input fields
         $rules = [
+            'ai_selection' => 'sometimes|array:proposal,indexes',
+            'ai_selection.proposal' => 'required_with:ai_selection|uuid',
+            'ai_selection.indexes' => 'required_with:ai_selection|array|list|min:1|max:100',
+            'ai_selection.indexes.*' => 'integer|distinct|min:0',
             'concept' => 'sometimes|string|min:20',
             'pedagogical_goal' => 'sometimes|string|min:15',
             'pedagogical_tasks' => 'sometimes|array',
@@ -182,6 +230,11 @@ class ScenarioRevisionController extends Controller
             // Merge changes into content payload
             $oldPayload = $currentRevision->content_payload ?? [];
             $mergedPayload = $oldPayload;
+            $ai = RevisionAi::read($currentRevision);
+            if ($request->has('ai_selection')) {
+                abort_if($scenario->is_archived || count($request->all()) !== 1, 422);
+                RevisionAi::select($ai, $request->input('ai_selection'), $mergedPayload);
+            }
 
             if ($request->has('concept')) {
                 $mergedPayload['concept'] = $request->input('concept');
@@ -244,6 +297,10 @@ class ScenarioRevisionController extends Controller
                 'teacher_instructions' => $mergedPayload['teacher_instructions'] ?? $currentRevision->teacher_instructions,
                 'created_at' => now(),
             ]);
+
+            if ($ai['review'] || $ai['items']) {
+                RevisionAi::save($rev, RevisionAi::inherit($ai, $rev));
+            }
 
             // Project relational stages
             $stages = $mergedPayload['stages'] ?? [];

@@ -139,6 +139,8 @@ Route::middleware(['auth:sanctum', 'active', 'tenant'])->group(function () {
     Route::delete('/scenarios/{id}', [ScenarioController::class, 'destroy']);
 
     // BE-004: Moderation Engine, Revision Editor, Human Sign-Off & PDF Export
+    Route::get('/scenarios/{id}/revisions/{version}/ai-review', [ScenarioRevisionController::class, 'ai']);
+    Route::post('/scenarios/{id}/revisions/{version}/ai-review', [ScenarioRevisionController::class, 'ai'])->middleware('throttle:12,1');
     Route::get('/scenarios/{id}/revisions/{version}', [ScenarioRevisionController::class, 'show']);
     Route::get('/scenarios/{id}/revisions/{version}/verifications', [RevisionModerationController::class, 'getVerifications']);
     Route::post('/scenarios/{id}/revisions/{version}/verify', [RevisionModerationController::class, 'verify']);

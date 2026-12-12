@@ -235,6 +235,44 @@ class LiteLlmPipelineTest extends TestCase
         return [$revision, app(PedagogicalQualityGate::class)->forRevision($revision)];
     }
 
+    public function test_rewrite_outside_requested_section_and_failed_retry_keep_original_review(): void
+    {
+        [$revision] = $this->reviewedDraft([$this->review(), $this->review('Не менять слайды.'), null]);
+        $scenario = $revision->scenario;
+        $url = "/api/v1/scenarios/{$scenario->id}/revisions/1/ai-review";
+        $this->actingAs($this->teacher)->withHeader('If-Match', (string) $scenario->optimistic_lock_version);
+        $this->postJson($url, ['action' => 'rewrite', 'sections' => ['concept']])->assertOk();
+        $this->getJson($url)->assertJsonPath('data.empty', true)->assertJsonPath('data.items', []);
+        $this->postJson($url, ['action' => 'review'])->assertOk();
+        $this->getJson($url)->assertJsonPath('data.failed', true)->assertJsonPath('data.status', 'passed');
+        $this->assertSame(1, $scenario->revisions()->count());
+        $this->assertFalse(app(PedagogicalQualityGate::class)->blocksUse($revision));
+    }
+
+    public function test_review_preview_is_read_only_until_selection_and_reject_persists(): void
+    {
+        $text = 'Прочитайте статью документа и обсудите её с классом.';
+        [$revision] = $this->reviewedDraft([$this->review(), $this->review($text), $this->review($text)]);
+        $scenario = $revision->scenario;
+        $url = "/api/v1/scenarios/{$scenario->id}/revisions/1";
+        $this->actingAs($this->teacher)->withHeader('If-Match', (string) $scenario->optimistic_lock_version);
+        $this->postJson($url.'/ai-review', ['action' => 'review'])->assertOk();
+        $state = $this->getJson($url.'/ai-review')->assertOk()->json('data');
+        $this->assertSame($text, $state['items'][0]['replacement']);
+        $this->assertSame(1, $scenario->revisions()->count());
+        $selection = ['proposal' => $state['proposal'], 'indexes' => [0]];
+        $this->postJson($url.'/ai-review', ['action' => 'reject'] + $selection)->assertOk();
+        $this->getJson($url.'/ai-review')->assertJsonPath('data.items.0.dismissed', true);
+        $this->patchJson($url, ['ai_selection' => $selection])->assertStatus(409);
+        $this->postJson($url.'/ai-review', ['action' => 'rewrite', 'sections' => ['materials']])->assertOk();
+        $selection['proposal'] = $this->getJson($url.'/ai-review')->json('data.proposal');
+        $this->patchJson($url, ['ai_selection' => $selection])->assertSuccessful();
+        $expected = $revision->content_payload;
+        $expected['materials']['presentation_slides'][0]['bullet_points'][0] = $text;
+        $this->assertEquals($expected, $scenario->refresh()->currentRevision->content_payload);
+        $this->patchJson($url, ['ai_selection' => $selection])->assertStatus(409);
+    }
+
     public function test_review_repairs_and_rechecks_without_a_claim_registry(): void
     {
         $fixed = 'Действующая Конституция Российской Федерации принята в 1993 году.';

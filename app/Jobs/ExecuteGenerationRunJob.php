@@ -13,6 +13,7 @@ use App\Services\Llm\GenerationOutputValidator;
 use App\Services\Llm\LlmProviderException;
 use App\Services\Llm\LlmProviderInterface;
 use App\Services\Llm\LlmRuntime;
+use App\Services\Llm\ReviewedScenarioProvider;
 use App\Services\Llm\ScenarioSemanticValidator;
 use App\Services\Llm\ServerNormalizationService;
 use App\Services\Llm\TrustedGenerationContext;
@@ -110,7 +111,9 @@ class ExecuteGenerationRunJob implements ShouldQueue
                 throw new LlmProviderException('LLM_CONFIGURATION_CHANGED', 'Провайдер изменён после постановки задания. Mock не заменяет реальную генерацию.');
             }
             // Step 1: Call LLM Provider (Mock or configured engine)
-            $generationResult = $llmProvider->generate($request);
+            $generationResult = $llmProvider instanceof ReviewedScenarioProvider
+                ? $llmProvider->generateVariant($request, 'personalized', fn () => $run->update(['sanitized_prompt' => json_encode(['phase' => 'review'] + (array) json_decode((string) $run->sanitized_prompt, true), JSON_THROW_ON_ERROR)]))
+                : $llmProvider->generate($request);
             $rawOutput = $generationResult['output_payload'];
             $run->update(array_intersect_key($generationResult, array_flip(['provider_name', 'model_identifier', 'prompt_version', 'schema_version'])));
 
