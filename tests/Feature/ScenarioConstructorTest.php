@@ -321,7 +321,8 @@ class ScenarioConstructorTest extends TestCase
             ->getJson("/api/v1/scenario-requests/{$req->id}");
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.id', $req->id);
+            ->assertJsonPath('data.id', $req->id)
+            ->assertJsonPath('data.scenario_exists', false);
     }
 
     public function test_teacher_forbidden_from_viewing_other_school_scenario_request(): void

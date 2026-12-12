@@ -1415,6 +1415,8 @@ paths:
             schema:
               type: object
               properties:
+                is_archived:
+                  type: boolean
                 title:
                   type: string
                 description:
@@ -2934,6 +2936,10 @@ components:
             - value_direction
             - context_snapshot
           properties:
+            scenario_exists:
+              type: boolean
+              readOnly: true
+              description: При чтении условий показывает, создан ли по ним сценарий.
             id:
               type: string
               format: uuid

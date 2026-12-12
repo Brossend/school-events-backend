@@ -193,5 +193,11 @@ class SchoolProfileAndTraditionsTest extends TestCase
 
         $this->tradition->refresh();
         $this->assertTrue($this->tradition->is_archived);
+
+        $this->patchJson("/api/v1/traditions/{$this->tradition->id}", ['is_archived' => false])
+            ->assertOk()
+            ->assertJsonPath('data.is_archived', false);
+
+        $this->assertFalse($this->tradition->refresh()->is_archived);
     }
 }

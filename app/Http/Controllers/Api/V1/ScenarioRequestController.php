@@ -188,7 +188,7 @@ class ScenarioRequestController extends Controller
             );
         }
 
-        return ApiResponse::success($scenarioRequest);
+        return ApiResponse::success($scenarioRequest->loadExists('scenario'));
     }
 
     /**
