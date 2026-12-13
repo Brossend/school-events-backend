@@ -77,7 +77,7 @@ class OpenApiRouteContractTest extends TestCase
             'OpenAPI operations missing from Laravel routes: '.implode(', ', $missingInLaravel)
         );
 
-        $this->assertCount(70, $laravelOps, 'Expected exactly 70 active production API operations.');
+        $this->assertCount(71, $laravelOps, 'Expected exactly 71 active production API operations.');
         $this->assertSame($laravelOps, $openapiOps);
     }
 

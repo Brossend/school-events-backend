@@ -58,6 +58,16 @@ paths:
                 properties:
                   data: {$ref: '#/components/schemas/MusicOptions'}
   /music/{id}:
+    delete:
+      operationId: deleteMusic
+      summary: Удалить собственную композицию и аудиофайл в активной школе
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204':
+          description: Композиция удалена
+        '404':
+          description: Композиция отсутствует или недоступна
     patch:
       operationId: updateMusic
       parameters:

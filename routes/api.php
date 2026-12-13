@@ -131,6 +131,7 @@ Route::middleware(['auth:sanctum', 'active', 'tenant'])->group(function () {
         Route::get('/music/options', 'options');
         Route::get('/music/download', 'download')->middleware('throttle:60,1');
         Route::post('/music', 'store')->middleware('throttle:10,1');
+        Route::delete('/music/{id}', 'destroy')->whereUuid('id');
         Route::patch('/music/{id}', 'update')->whereUuid('id');
     });
 

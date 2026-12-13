@@ -53,9 +53,36 @@ final class MusicTest extends TestCase
         $other = School::factory()->create();
         SchoolMembership::factory()->create(['school_id' => $other->id, 'user_id' => $user->id, 'role' => 'teacher', 'is_default' => false]);
         $this->getJson($url, ['X-School-Id' => $other->id])->assertNotFound();
+        $this->deleteJson('/api/v1/music/'.$id, [], ['X-School-Id' => $other->id])->assertNotFound();
         $this->actingAs($this->teacher($school))->getJson('/api/v1/music')->assertJsonPath('data', []);
         $this->getJson($url)->assertNotFound();
         $this->patchJson('/api/v1/music/'.$id, ['favorite' => false])->assertNotFound();
+    }
+
+    public function test_delete_removes_only_the_selected_track_and_cancels_pending_work(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+        $school = School::factory()->create();
+        $owner = $this->teacher($school);
+        $ids = $this->actingAs($owner)->postJson('/api/v1/music', ['tracks' => array_fill(0, 5, $this->input)])->json('data.ids');
+        foreach (['ready', 'queued', 'composing', 'failed'] as $index => $status) {
+            $track = MusicTrack::findOrFail($ids[$index]);
+            $track->forceFill(['status' => $status])->save();
+            $url = '/api/v1/music/'.$track->id;
+            $file = $track->path();
+            if ($status === 'ready') {
+                Storage::disk('local')->put($file, 'audio');
+            }
+            $this->actingAs($this->teacher($school))->deleteJson($url)->assertNotFound();
+            $this->actingAs($owner)->deleteJson($url)->assertNoContent();
+            $this->deleteJson($url)->assertNotFound();
+            (new ComposeMusic($track->id, []))->handle(new Score, new Arrangement);
+            $this->assertDatabaseMissing('music_tracks', ['id' => $track->id]);
+            Storage::disk('local')->assertMissing([$file, $file.'.part']);
+            $this->getJson('/api/v1/music/download?ids[]='.$track->id)->assertNotFound();
+        }
+        $this->assertDatabaseHas('music_tracks', ['id' => $ids[4]]);
     }
 
     public function test_rejects_bad_settings_and_orphan_stage_atomically(): void

@@ -14,6 +14,7 @@ use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -119,6 +120,20 @@ final class MusicController extends Controller
         $track->save();
 
         return ApiResponse::success($track);
+    }
+
+    public function destroy(Request $request, string $id): Response
+    {
+        DB::transaction(function () use ($request, $id) {
+            $track = $this->tracks($request)->lockForUpdate()->findOrFail($id);
+            $disk = Storage::disk('local');
+            if (! $disk->delete([$track->path(), $track->path().'.part'])) {
+                throw new \RuntimeException('Не удалось удалить аудиофайл.');
+            }
+            $track->delete();
+        });
+
+        return response()->noContent();
     }
 
     public function download(Request $request): BinaryFileResponse
