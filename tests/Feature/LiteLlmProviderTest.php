@@ -553,4 +553,23 @@ class LiteLlmProviderTest extends TestCase
         $this->assertSame([], $data['trusted_claims']);
         $this->assertArrayNotHasKey('reading_titles',$builder->context($request,'without_cultural_context'));
     }
+
+    public function test_home_support_has_a_school_alternative_before_expert_review(): void
+    {
+        $request = self::requestFixture();
+        $request->family_involvement = true;
+        $snapshot = $request->context_snapshot;
+        $snapshot['pedagogical_parameters']['family_involvement_level'] = 'home_support';
+        $request->context_snapshot = $snapshot;
+        $payload = self::readyPayload($request);
+        $review = ['checks' => array_fill_keys(ReviewedScenarioProvider::CHECKS, 'ok'), 'issues' => []];
+        Http::fakeSequence()->push(self::completion($payload))->push(self::completion($review));
+        $result = app(ReviewedScenarioProvider::class)->generate($request);
+        $tasks = $result['output_payload']['preparation_checklist'];
+        $this->assertCount(count($payload['preparation_checklist']) + 1, $tasks);
+        $task = end($tasks)['task_description'];
+        $this->assertStringContainsString('дома с близкими', $task);
+        $this->assertStringContainsString('в школе с одноклассником', $task);
+        Http::assertSent(fn (Request $http) => str_contains($http['messages'][1]['content'], $task));
+    }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Llm;
 
+use App\Models\FamilyLevel;
 use App\Models\ScenarioRequest;
 use Illuminate\Validation\ValidationException;
 use Opis\JsonSchema\Helper;
@@ -24,6 +25,15 @@ final class ReviewedScenarioProvider implements VariantLlmProviderInterface
     {
         $started = hrtime(true);
         $result = $this->writer->generateVariant($request, $mode);
+        // Include this in the first expert review only. Never change a teacher's revision on recheck.
+        $plan = FamilyLevel::tryFrom($request->family_involvement_level ?? '')?->preparation();
+        if ($plan !== null) {
+            $result['output_payload']['preparation_checklist'][] = [
+                'timeline_phase' => 'three_days_before',
+                'responsible_person' => 'Педагог',
+                'task_description' => $plan,
+            ];
+        }
         if ($onReview) {
             $onReview();
         }
