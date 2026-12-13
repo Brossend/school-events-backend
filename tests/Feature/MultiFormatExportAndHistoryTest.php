@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Jobs\ExecuteExportJob;
 use App\Models\CalendarEvent;
 use App\Models\CulturalClaim;
 use App\Models\CulturalClaimSource;
 use App\Models\EventSource;
-use App\Models\ExportJob;
 use App\Models\ExportedArtifact;
+use App\Models\ExportJob;
 use App\Models\RevisionModerationState;
 use App\Models\Scenario;
 use App\Models\ScenarioRequest;
@@ -20,6 +19,8 @@ use App\Models\SchoolMembership;
 use App\Models\SourceReview;
 use App\Models\TeacherSignoff;
 use App\Models\User;
+use App\Services\Export\Renderers\PptxExportRenderer;
+use App\Services\Export\ScenarioExportService;
 use App\Services\ProvenanceVerificationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Storage;
@@ -31,14 +32,23 @@ class MultiFormatExportAndHistoryTest extends TestCase
     use DatabaseTransactions;
 
     protected School $school;
+
     protected User $teacher;
+
     protected User $curator;
+
     protected CalendarEvent $event;
+
     protected EventSource $source;
+
     protected CulturalClaim $claim;
+
     protected Scenario $scenario;
+
     protected ScenarioRevision $revision;
+
     protected ProvenanceVerificationService $provenanceService;
+
     protected string $fingerprint;
 
     protected function setUp(): void
@@ -56,7 +66,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $this->teacher = User::factory()->create([
             'name' => 'Мария Сергеевна Петрова',
-            'email' => 'petrova_teacher_' . uniqid() . '@school130.ru',
+            'email' => 'petrova_teacher_'.uniqid().'@school130.ru',
             'system_role' => 'none',
         ]);
         SchoolMembership::factory()->create([
@@ -68,7 +78,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $this->curator = User::factory()->create([
             'name' => 'Академический Эксперт Куратор',
-            'email' => 'curator_be007_' . uniqid() . '@catalog.ru',
+            'email' => 'curator_be007_'.uniqid().'@catalog.ru',
             'system_role' => 'catalog_curator',
             'curator_scope' => 'global',
         ]);
@@ -327,6 +337,25 @@ class MultiFormatExportAndHistoryTest extends TestCase
         ]);
     }
 
+    public function test_explicit_historical_export_requires_visible_confirmed_snapshot(): void
+    {
+        $other = $this->revision->replicate();
+        $other->version_number = 2;
+        $other->save();
+        $this->scenario->update(['current_revision_id' => $other->id]);
+        $url = "/api/v1/scenarios/{$this->scenario->id}/revisions/1/exports";
+        $this->actingAs($this->teacher)->withHeader('X-School-Id', $this->school->id)
+            ->withHeader('Idempotency-Key', 'historical_'.uniqid())
+            ->withHeader('X-Historical-Revision', $other->id)
+            ->postJson($url, ['format' => 'docx'])->assertConflict();
+        $job = $this->withHeader('X-Historical-Revision', $this->revision->id)
+            ->postJson($url, ['format' => 'docx'])->assertAccepted()->json('data.id');
+        $this->getJson($url)->assertJsonPath('data.0.is_downloadable', true);
+        $this->get("/api/v1/export-jobs/$job/download")->assertOk();
+        $this->revision->retire($this->teacher->id, 'deleted');
+        $this->get("/api/v1/export-jobs/$job/download")->assertConflict();
+    }
+
     /**
      * Test 1: DOCX Export produces a valid Office Open XML ZIP container with Cyrillic pedagogical content.
      */
@@ -334,7 +363,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     {
         $res = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_docx_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_docx_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'docx',
             ]);
@@ -362,7 +391,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
         $tempPath = tempnam(sys_get_temp_dir(), 'test_docx_');
         file_put_contents($tempPath, $bytes);
 
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $opened = $zip->open($tempPath);
         $this->assertTrue($opened, 'DOCX must be a valid ZIP archive.');
 
@@ -389,7 +418,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     {
         $res = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_pptx_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_pptx_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'pptx',
             ]);
@@ -417,7 +446,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
         $tempPath = tempnam(sys_get_temp_dir(), 'test_pptx_');
         file_put_contents($tempPath, $bytes);
 
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $opened = $zip->open($tempPath);
         $this->assertTrue($opened, 'PPTX must be a valid ZIP archive.');
 
@@ -446,7 +475,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     {
         $res = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_print_pack_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_print_pack_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'print_pack_pdf',
             ]);
@@ -477,14 +506,14 @@ class MultiFormatExportAndHistoryTest extends TestCase
         // 1. Create DOCX and PPTX exports
         $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_h_docx_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_h_docx_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'docx',
             ])->assertStatus(202);
 
         $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_h_pptx_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_h_pptx_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'pptx',
             ])->assertStatus(202);
@@ -538,7 +567,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     {
         $createRes = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_prov_docx_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_prov_docx_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'docx',
             ]);
@@ -570,7 +599,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
         // New export request must be BLOCKED with 403
         $blockedCreate = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_blocked_docx_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_blocked_docx_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'docx',
             ]);
@@ -586,7 +615,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     {
         $createRes = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_prov_pptx_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_prov_pptx_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'pptx',
             ]);
@@ -623,7 +652,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     {
         $createRes = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_prov_print_pack_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_prov_print_pack_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'print_pack_pdf',
             ]);
@@ -665,7 +694,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $res = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_p0_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_p0_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'docx',
             ]);
@@ -683,7 +712,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $res = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_nosign_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_nosign_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'docx',
             ]);
@@ -698,7 +727,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     public function test_export_blocked_for_other_school_tenant(): void
     {
         $otherSchool = School::factory()->create(['name' => 'Другая школа']);
-        $otherTeacher = User::factory()->create(['email' => 'other_t_' . uniqid() . '@test.ru']);
+        $otherTeacher = User::factory()->create(['email' => 'other_t_'.uniqid().'@test.ru']);
         SchoolMembership::factory()->create([
             'school_id' => $otherSchool->id,
             'user_id' => $otherTeacher->id,
@@ -708,7 +737,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $res = $this->actingAs($otherTeacher)
             ->withHeader('X-School-Id', $otherSchool->id)
-            ->withHeader('Idempotency-Key', 'idemp_other_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_other_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'docx',
             ]);
@@ -728,7 +757,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $res = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_null_signoff_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_null_signoff_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'docx',
             ]);
@@ -783,7 +812,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
     {
         $res = $this->actingAs($this->teacher)
             ->withHeader('X-School-Id', $this->school->id)
-            ->withHeader('Idempotency-Key', 'idemp_unsupported_' . uniqid())
+            ->withHeader('Idempotency-Key', 'idemp_unsupported_'.uniqid())
             ->postJson("/api/v1/scenarios/{$this->scenario->id}/revisions/{$this->revision->version_number}/exports", [
                 'format' => 'markdown',
             ]);
@@ -808,7 +837,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
             'provenance_fingerprint' => $this->fingerprint,
         ]);
 
-        $service = app(\App\Services\Export\ScenarioExportService::class);
+        $service = app(ScenarioExportService::class);
 
         // Run 1: initial compilation
         $artifact1 = $service->export($job);
@@ -964,7 +993,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
         $this->assertMatchesRegularExpression('/События 1612 года.*?Требует проверки/s', $printPackHtml);
 
         // C. DOCX
-        $exportService = app(\App\Services\Export\ScenarioExportService::class);
+        $exportService = app(ScenarioExportService::class);
         $docxJob = ExportJob::create([
             'revision_id' => $regRevision->id,
             'user_id' => $this->teacher->id,
@@ -977,7 +1006,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $tempDocx = tempnam(sys_get_temp_dir(), 'test_docx_prov_');
         file_put_contents($tempDocx, $docxBytes);
-        $docxZip = new ZipArchive();
+        $docxZip = new ZipArchive;
         $docxZip->open($tempDocx);
         $docxXml = $docxZip->getFromName('word/document.xml');
         $docxZip->close();
@@ -1000,7 +1029,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $tempPptx = tempnam(sys_get_temp_dir(), 'test_pptx_prov_');
         file_put_contents($tempPptx, $pptxBytes);
-        $pptxZip = new ZipArchive();
+        $pptxZip = new ZipArchive;
         $pptxZip->open($tempPptx);
 
         $combinedPptxXml = '';
@@ -1162,7 +1191,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
             'confirmed_at' => now(),
         ]);
 
-        $service = app(\App\Services\Export\ScenarioExportService::class);
+        $service = app(ScenarioExportService::class);
         $job = ExportJob::create([
             'revision_id' => $richRev->id,
             'user_id' => $this->teacher->id,
@@ -1175,7 +1204,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $tempDocx = tempnam(sys_get_temp_dir(), 'test_docx_canonical_');
         file_put_contents($tempDocx, $bytes);
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $zip->open($tempDocx);
         $xml = $zip->getFromName('word/document.xml');
         $zip->close();
@@ -1371,7 +1400,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
         ]);
 
         // 1. Verify renderer method directly
-        $pptxRenderer = app(\App\Services\Export\Renderers\PptxExportRenderer::class);
+        $pptxRenderer = app(PptxExportRenderer::class);
         $resolvedSlides = $pptxRenderer->resolveSlides(
             $partialRev,
             $payload,
@@ -1388,7 +1417,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
         $this->assertEquals('Уникальная авторская заметка ко второму слайду.', $resolvedSlides[1]['speaker_notes']);
 
         // 2. Export full PPTX and inspect OpenXML structure
-        $service = app(\App\Services\Export\ScenarioExportService::class);
+        $service = app(ScenarioExportService::class);
         $job = ExportJob::create([
             'revision_id' => $partialRev->id,
             'user_id' => $this->teacher->id,
@@ -1401,7 +1430,7 @@ class MultiFormatExportAndHistoryTest extends TestCase
 
         $tempPptx = tempnam(sys_get_temp_dir(), 'test_pptx_partial_');
         file_put_contents($tempPptx, $bytes);
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $zip->open($tempPptx);
 
         $this->assertNotFalse($zip->locateName('ppt/slides/slide2.xml'));

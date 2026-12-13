@@ -20,7 +20,7 @@ class PrintPackPdfExportRenderer implements ExportRendererInterface
         $pdf->setPaper('a4', 'portrait');
         $content = $pdf->output();
 
-        $fileName = "scenario-print-pack-{$scenario->id}-v{$revision->version_number}.pdf";
+        $fileName = "scenario-print-pack-{$scenario->id}-v{$revision->number()}.pdf";
 
         return [
             'content' => $content,

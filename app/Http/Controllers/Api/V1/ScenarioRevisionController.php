@@ -38,7 +38,7 @@ class ScenarioRevisionController extends Controller
             $school = $tenant->getSchoolId();
             abort_unless($user->isSystemAdmin() || ($scenario->school_id === $school && ($user->id === $scenario->user_id || $user->hasSchoolRole($school, 'school_admin'))), 403);
             $revision = $scenario->currentRevision;
-            abort_if(! $revision || $revision->version_number !== $version || $scenario->is_archived, 409);
+            abort_if(! $revision || $revision->number() !== $version || $scenario->is_archived, 409);
             $state = RevisionAi::read($revision);
             if ($request->isMethod('post')) {
                 abort_if(isset($state['task']) || trim((string) $request->header('If-Match'), '"') !== (string) $scenario->optimistic_lock_version, 409);
@@ -132,6 +132,9 @@ class ScenarioRevisionController extends Controller
 
         // 2. Validate request input fields
         $rules = [
+            'version_action' => 'sometimes|in:activate,delete',
+            'replacement_version' => 'sometimes|integer|min:1',
+            'save_mode' => 'sometimes|in:new,update',
             'ai_selection' => 'sometimes|array:proposal,indexes',
             'ai_selection.proposal' => 'required_with:ai_selection|uuid',
             'ai_selection.indexes' => 'required_with:ai_selection|array|list|min:1|max:100',
@@ -203,7 +206,7 @@ class ScenarioRevisionController extends Controller
 
             // Fetch current revision to edit
             $currentRevision = ScenarioRevision::where('scenario_id', $scenario->id)
-                ->where('version_number', $version)
+                ->visibleVersion($version)
                 ->first();
 
             if (! $currentRevision) {
@@ -212,8 +215,31 @@ class ScenarioRevisionController extends Controller
                 ];
             }
 
-            // Must be current active revision
-            if ($scenario->current_revision_id !== $currentRevision->id) {
+            abort_if($scenario->is_archived, 409);
+            if ($request->has('version_action')) {
+                abort_if($request->except(['version_action', 'replacement_version']) !== [], 422);
+                $target = $currentRevision;
+                if ($request->input('version_action') === 'delete') {
+                    if ($scenario->current_revision_id === $currentRevision->id) {
+                        $target = $scenario->revisions()->visibleVersion($request->integer('replacement_version'))->first();
+                        if (! $target || $target->id === $currentRevision->id) {
+                            return ['error' => ApiResponse::error('REPLACEMENT_REQUIRED', 'Выберите другую текущую версию. Последнюю версию удалить нельзя.', [], 409)];
+                        }
+                    } else {
+                        $target = $scenario->currentRevision;
+                    }
+                    $currentRevision->retire($user->id, 'deleted');
+                }
+                $scenario->current_revision_id = $target->id;
+                $scenario->optimistic_lock_version++;
+                $scenario->updated_at = now();
+                $scenario->save();
+
+                return ['managed' => true, 'current' => $target->number()];
+            }
+
+            // Legacy clients do not explicitly identify a branch operation.
+            if ($scenario->current_revision_id !== $currentRevision->id && (! $request->has('save_mode') || $request->has('ai_selection'))) {
                 return [
                     'error' => ApiResponse::error(
                         'CANNOT_EDIT_HISTORICAL_REVISION',
@@ -227,12 +253,18 @@ class ScenarioRevisionController extends Controller
                 ];
             }
 
+            $overwrite = $request->input('save_mode') === 'update';
+            if ($overwrite && $currentRevision->teacherSignoffs()->where('is_confirmed', true)->exists()) {
+                return ['error' => ApiResponse::error('CONFIRMED_VERSION', 'Подтверждённую версию можно сохранить только как новую.', [], 409)];
+            }
+            abort_unless($request->hasAny(['concept', 'pedagogical_goal', 'pedagogical_tasks', 'stages', 'materials', 'ai_selection']), 422);
+
             // Merge changes into content payload
             $oldPayload = $currentRevision->content_payload ?? [];
             $mergedPayload = $oldPayload;
             $ai = RevisionAi::read($currentRevision);
             if ($request->has('ai_selection')) {
-                abort_if($scenario->is_archived || count($request->all()) !== 1, 422);
+                abort_if($request->except(['ai_selection', 'save_mode']) !== [], 422);
                 RevisionAi::select($ai, $request->input('ai_selection'), $mergedPayload);
             }
 
@@ -280,7 +312,15 @@ class ScenarioRevisionController extends Controller
 
             $nextVersionNumber = (int) ScenarioRevision::where('scenario_id', $scenario->id)->max('version_number') + 1;
 
+            $number = $overwrite ? $currentRevision->number()
+                : (int) $scenario->revisions()->selectRaw('MAX(COALESCE(display_number, version_number)) AS last_number')->value('last_number') + 1;
+            if ($overwrite) {
+                $currentRevision->retire($user->id, 'updated');
+            }
             $rev = ScenarioRevision::create([
+                'display_number' => $number,
+                'parent_number' => $overwrite ? $currentRevision->parentNumber() : $currentRevision->number(),
+                'source_revision_id' => $currentRevision->id,
                 'scenario_id' => $scenario->id,
                 'version_number' => $nextVersionNumber,
                 'source_generation_run_id' => null,
@@ -409,6 +449,9 @@ class ScenarioRevisionController extends Controller
             return $transactionResult['error'];
         }
 
+        if (isset($transactionResult['managed'])) {
+            return ApiResponse::success(['current_version' => $transactionResult['current']]);
+        }
         $newRevision = $transactionResult['revision'];
         $scenario = $transactionResult['scenario'];
 
@@ -419,7 +462,7 @@ class ScenarioRevisionController extends Controller
             'currentRevision.materials',
         ])->find($scenario->id);
 
-        $rev = $freshScenario->currentRevision;
+        $rev = $newRevision;
 
         return ApiResponse::success([
             'id' => $freshScenario->id,
@@ -434,7 +477,7 @@ class ScenarioRevisionController extends Controller
             'updated_at' => $freshScenario->updated_at?->toIso8601String(),
             'current_revision' => $rev ? [
                 'id' => $rev->id,
-                'version_number' => $rev->version_number,
+                'version_number' => $rev->number(),
                 'concept' => $rev->concept,
                 'pedagogical_goal' => $rev->pedagogical_goal,
                 'content_payload' => $rev->content_payload,
@@ -507,7 +550,7 @@ class ScenarioRevisionController extends Controller
 
         $revision = ScenarioRevision::with(['moderationState', 'stages', 'materials', 'teacherSignoffs.user'])
             ->where('scenario_id', $scenario->id)
-            ->where('version_number', $version)
+            ->visibleVersion($version)
             ->first();
 
         if (! $revision) {
@@ -524,7 +567,7 @@ class ScenarioRevisionController extends Controller
         return ApiResponse::success([
             'id' => $revision->id,
             'scenario_id' => $scenario->id,
-            'version_number' => $revision->version_number,
+            'version_number' => $revision->number(),
             'is_current' => $scenario->current_revision_id === $revision->id,
             'concept' => $revision->concept,
             'pedagogical_goal' => $revision->pedagogical_goal,

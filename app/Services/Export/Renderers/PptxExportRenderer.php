@@ -11,6 +11,7 @@ use PhpOffice\PhpPresentation\IOFactory as PresIOFactory;
 use PhpOffice\PhpPresentation\PhpPresentation;
 use PhpOffice\PhpPresentation\Slide;
 use PhpOffice\PhpPresentation\Style\Alignment;
+use PhpOffice\PhpPresentation\Style\Bullet;
 use PhpOffice\PhpPresentation\Style\Color;
 
 class PptxExportRenderer implements ExportRendererInterface
@@ -27,7 +28,7 @@ class PptxExportRenderer implements ExportRendererInterface
             $claims = $viewData['claims'] ?? [];
             $stages = $viewData['stages'] ?? $revision->stages;
 
-            $presentation = new PhpPresentation();
+            $presentation = new PhpPresentation;
             $presentation->getLayout()->setDocumentLayout(DocumentLayout::LAYOUT_SCREEN_16X9);
 
             // Document properties
@@ -35,7 +36,7 @@ class PptxExportRenderer implements ExportRendererInterface
             $docProps->setCreator('Система «Школьные события» (Сбер × УрФУ)');
             $docProps->setTitle($scenario->title);
             $docProps->setSubject('Презентация сценария воспитательного мероприятия');
-            $docProps->setDescription("Версия сценария {$revision->version_number}");
+            $docProps->setDescription("Версия сценария {$revision->number()}");
 
             $slideSpecs = $this->resolveSlides($revision, $payload, $claims, $stages, $school?->name);
 
@@ -56,7 +57,7 @@ class PptxExportRenderer implements ExportRendererInterface
                 throw new \RuntimeException('Не удалось прочитать скомпилированный PPTX файл.');
             }
 
-            $fileName = "scenario-presentation-{$scenario->id}-v{$revision->version_number}.pptx";
+            $fileName = "scenario-presentation-{$scenario->id}-v{$revision->number()}.pptx";
 
             return [
                 'content' => $content,
@@ -207,7 +208,7 @@ class PptxExportRenderer implements ExportRendererInterface
 
         foreach ($spec['bullets'] as $bullet) {
             $bulletParagraph = $contentShape->createParagraph();
-            $bulletParagraph->getBulletStyle()->setBulletType(\PhpOffice\PhpPresentation\Style\Bullet::TYPE_BULLET);
+            $bulletParagraph->getBulletStyle()->setBulletType(Bullet::TYPE_BULLET);
             $bulletRun = $bulletParagraph->createTextRun(" {$bullet}");
             $bulletRun->getFont()->setName('Calibri')->setSize(16)->setColor(new Color('FF2D3748'));
         }

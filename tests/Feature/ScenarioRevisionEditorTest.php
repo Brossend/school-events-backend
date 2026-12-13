@@ -17,7 +17,13 @@ use App\Models\SchoolMembership;
 use App\Models\TeacherSignoff;
 use App\Models\User;
 use App\Services\ContextSnapshotBuilder;
+use App\Services\IdempotencyService;
+use App\Services\Llm\GenerationOutputValidator;
+use App\Services\Llm\LlmProviderInterface;
 use App\Services\Llm\MockLlmProvider;
+use App\Services\Llm\ScenarioSemanticValidator;
+use App\Services\Llm\ServerNormalizationService;
+use App\Services\ScenarioPersistenceService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -26,9 +32,13 @@ class ScenarioRevisionEditorTest extends TestCase
     use DatabaseTransactions;
 
     protected School $school;
+
     protected User $teacher;
+
     protected User $otherTeacher;
+
     protected Scenario $scenario;
+
     protected ScenarioRevision $revision1;
 
     protected function setUp(): void
@@ -106,12 +116,12 @@ class ScenarioRevisionEditorTest extends TestCase
         ]);
 
         app(ExecuteGenerationRunJob::class, ['runId' => $run->id])->handle(
-            app(\App\Services\Llm\LlmProviderInterface::class),
-            app(\App\Services\Llm\GenerationOutputValidator::class),
-            app(\App\Services\Llm\ScenarioSemanticValidator::class),
-            app(\App\Services\Llm\ServerNormalizationService::class),
-            app(\App\Services\ScenarioPersistenceService::class),
-            app(\App\Services\IdempotencyService::class)
+            app(LlmProviderInterface::class),
+            app(GenerationOutputValidator::class),
+            app(ScenarioSemanticValidator::class),
+            app(ServerNormalizationService::class),
+            app(ScenarioPersistenceService::class),
+            app(IdempotencyService::class)
         );
 
         $this->scenario = Scenario::where('scenario_request_id', $req->id)->firstOrFail();
@@ -213,6 +223,32 @@ class ScenarioRevisionEditorTest extends TestCase
 
         $response->assertStatus(409)
             ->assertJsonPath('error.code', 'IF_MATCH_HEADER_REQUIRED');
+    }
+
+    public function test_version_branching_overwrite_activation_and_retirement(): void
+    {
+        $base = "/api/v1/scenarios/{$this->scenario->id}";
+        $this->actingAs($this->teacher);
+        $patch = fn (int $number, array $data) => $this->withHeader('If-Match', (string) $this->scenario->refresh()->optimistic_lock_version)
+            ->patchJson("$base/revisions/$number", $data);
+        $text = 'Новая концепция о космосе и первых космонавтах для участников мероприятия';
+        $patch(1, ['save_mode' => 'update', 'concept' => $text])->assertConflict()->assertJsonPath('error.code', 'CONFIRMED_VERSION');
+        $patch(1, ['save_mode' => 'new', 'concept' => $text])->assertCreated();
+        $old = $this->scenario->refresh()->current_revision_id;
+        $patch(2, ['save_mode' => 'update', 'concept' => $text.'!'])->assertCreated()->assertJsonPath('data.current_revision.version_number', 2);
+        $this->assertSame($text, ScenarioRevision::findOrFail($old)->concept);
+        $this->getJson("$base/revisions/2")->assertOk()->assertJsonPath('data.concept', $text.'!');
+        $patch(1, ['save_mode' => 'new', 'concept' => $text.'?'])->assertCreated();
+        $this->getJson($base)->assertOk()->assertJsonCount(3, 'data.versions')->assertJsonPath('data.versions.0.parent', 1);
+        $patch(1, ['version_action' => 'activate'])->assertOk();
+        $this->getJson($base)->assertJsonPath('data.status', 'completed');
+        $patch(2, ['version_action' => 'delete'])->assertOk();
+        $this->getJson("$base/revisions/2")->assertNotFound();
+        $patch(1, ['version_action' => 'delete', 'replacement_version' => 2])->assertConflict();
+        $patch(1, ['version_action' => 'delete', 'replacement_version' => 3])->assertOk();
+        $patch(3, ['version_action' => 'delete'])->assertConflict();
+        $patch(3, ['save_mode' => 'new', 'concept' => $text])->assertCreated()->assertJsonPath('data.current_revision.version_number', 4);
+        $this->getJson($base)->assertJsonCount(2, 'data.versions');
     }
 
     public function test_patch_historical_revision_fails_409(): void

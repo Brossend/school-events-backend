@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Export;
 
-use App\Models\ExportJob;
 use App\Models\ExportedArtifact;
+use App\Models\ExportJob;
 use App\Models\ScenarioRevision;
 use App\Models\TeacherSignoff;
 use App\Services\Export\Renderers\DocxExportRenderer;
@@ -13,6 +13,7 @@ use App\Services\Export\Renderers\ExportRendererInterface;
 use App\Services\Export\Renderers\PdfExportRenderer;
 use App\Services\Export\Renderers\PptxExportRenderer;
 use App\Services\Export\Renderers\PrintPackPdfExportRenderer;
+use App\Services\ProvenanceVerificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -29,10 +30,10 @@ class ScenarioExportService
     public function getRenderer(string $format): ExportRendererInterface
     {
         return match ($format) {
-            'pdf' => new PdfExportRenderer(),
-            'docx' => new DocxExportRenderer(),
-            'pptx' => new PptxExportRenderer(),
-            'print_pack_pdf' => new PrintPackPdfExportRenderer(),
+            'pdf' => new PdfExportRenderer,
+            'docx' => new DocxExportRenderer,
+            'pptx' => new PptxExportRenderer,
+            'print_pack_pdf' => new PrintPackPdfExportRenderer,
             default => throw new UnprocessableEntityHttpException("Формат экспорта '{$format}' не поддерживается."),
         };
     }
@@ -54,8 +55,7 @@ class ScenarioExportService
 
         $scenario = $revision->scenario;
 
-        // 1. Check current revision constraint (historical export prohibited in MVP)
-        if ($scenario->current_revision_id !== $revision->id) {
+        if ($scenario->current_revision_id !== $revision->id && (! $exportJob->historical || $scenario->is_archived || ! $scenario->revisions()->visibleVersions()->whereKey($revision->id)->exists())) {
             $exportJob->update([
                 'status' => 'failed',
                 'error_message' => 'Export is only supported for the current active revision.',
@@ -93,7 +93,7 @@ class ScenarioExportService
         }
 
         // 3.b Live Provenance Revocation Gate & Fingerprint Integrity Gate
-        $provenanceService = app(\App\Services\ProvenanceVerificationService::class);
+        $provenanceService = app(ProvenanceVerificationService::class);
         $provenanceCheck = $provenanceService->verifyRevisionProvenanceAuthenticity($revision);
         if (! $provenanceCheck['valid']) {
             $revision->moderationState()->updateOrCreate(
@@ -230,7 +230,7 @@ class ScenarioExportService
                     @chmod($realPath, 0664);
                     @chgrp($realPath, 'www-data');
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 // Ignore for mock/in-memory test disks
             }
 

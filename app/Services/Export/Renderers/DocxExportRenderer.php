@@ -6,7 +6,6 @@ namespace App\Services\Export\Renderers;
 
 use App\Models\ExportJob;
 use App\Models\ScenarioRevision;
-use PhpOffice\PhpWord\Element\Table;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\SimpleType\Jc;
@@ -21,14 +20,14 @@ class DocxExportRenderer implements ExportRendererInterface
         $payload = $revision->content_payload ?? [];
         $signoff = $viewData['signoff'] ?? null;
 
-        $phpWord = new PhpWord();
+        $phpWord = new PhpWord;
 
         // Document properties
         $docProps = $phpWord->getDocInfo();
         $docProps->setCreator('Система «Школьные события» (Сбер × УрФУ)');
         $docProps->setTitle($scenario->title);
         $docProps->setSubject('Сценарий воспитательного мероприятия');
-        $docProps->setDescription("Версия {$revision->version_number}");
+        $docProps->setDescription("Версия {$revision->number()}");
 
         // Styles
         $phpWord->setDefaultFontName('Calibri');
@@ -297,7 +296,7 @@ class DocxExportRenderer implements ExportRendererInterface
                             $section->addText("    Альтернатива при отсутствии: {$alt}", $italicText, ['spaceAfter' => 20]);
                         }
                     } else {
-                        $section->addText("• " . (string) $prop, [], ['spaceAfter' => 30]);
+                        $section->addText('• '.(string) $prop, [], ['spaceAfter' => 30]);
                     }
                 }
             }
@@ -359,7 +358,7 @@ class DocxExportRenderer implements ExportRendererInterface
             $section->addText('Рекомендации для педагога:', $sectionTitleStyle, ['spaceBefore' => 60, 'spaceAfter' => 60]);
             if (is_array($recs)) {
                 foreach ($recs as $rec) {
-                    $section->addText("• " . (is_array($rec) ? json_encode($rec, JSON_UNESCAPED_UNICODE) : (string) $rec), [], ['spaceAfter' => 40]);
+                    $section->addText('• '.(is_array($rec) ? json_encode($rec, JSON_UNESCAPED_UNICODE) : (string) $rec), [], ['spaceAfter' => 40]);
                 }
             } else {
                 $section->addText((string) $recs, [], ['spaceAfter' => 60]);
@@ -370,7 +369,7 @@ class DocxExportRenderer implements ExportRendererInterface
             $section->addText('Правила техники безопасности:', $sectionTitleStyle, ['spaceBefore' => 100, 'spaceAfter' => 60]);
             if (is_array($safety)) {
                 foreach ($safety as $rule) {
-                    $section->addText("• " . (is_array($rule) ? json_encode($rule, JSON_UNESCAPED_UNICODE) : (string) $rule), [], ['spaceAfter' => 40]);
+                    $section->addText('• '.(is_array($rule) ? json_encode($rule, JSON_UNESCAPED_UNICODE) : (string) $rule), [], ['spaceAfter' => 40]);
                 }
             } else {
                 $section->addText((string) $safety, [], ['spaceAfter' => 60]);
@@ -434,7 +433,7 @@ class DocxExportRenderer implements ExportRendererInterface
                         $srcTitle = $ev['source_title'] ?? ($ev['title'] ?? 'Нормативный акт / Источник');
                         $locator = $ev['citation_locator'] ?? '';
                         $excerpt = $ev['citation_excerpt'] ?? '';
-                        $evDetails[] = "{$srcTitle}" . ($locator ? " ({$locator})" : "") . ($excerpt ? ": «{$excerpt}»" : "");
+                        $evDetails[] = "{$srcTitle}".($locator ? " ({$locator})" : '').($excerpt ? ": «{$excerpt}»" : '');
                     }
                 }
                 $evText = ! empty($evDetails) ? implode("\n", $evDetails) : 'Первоисточник не привязан к утверждению';
@@ -469,9 +468,9 @@ class DocxExportRenderer implements ExportRendererInterface
             $notes = trim((string) $signoff->teacher_notes);
 
             $stCell->addText('ОТМЕТКА О ПРОВЕРКЕ И СОГЛАСОВАНИИ', ['bold' => true, 'color' => '2B6CB0', 'size' => 11], ['spaceAfter' => 60]);
-            $stCell->addText("Педагог: {$teacherName} | Организация: " . ($school?->name ?? 'Школьные события'), $boldText, ['spaceAfter' => 40]);
+            $stCell->addText("Педагог: {$teacherName} | Организация: ".($school?->name ?? 'Школьные события'), $boldText, ['spaceAfter' => 40]);
             $stCell->addText("Дата и время согласования: {$confirmedAt} UTC | IP-адрес: {$ip}", $tableCellFont, ['spaceAfter' => 40]);
-            $stCell->addText("Чек-лист: Безопасность [✓] | Хронометраж [✓] | Культурно-исторический контекст [✓]", ['bold' => true, 'color' => '2F855A', 'size' => 10], ['spaceAfter' => 40]);
+            $stCell->addText('Чек-лист: Безопасность [✓] | Хронометраж [✓] | Культурно-исторический контекст [✓]', ['bold' => true, 'color' => '2F855A', 'size' => 10], ['spaceAfter' => 40]);
             if ($notes !== '') {
                 $stCell->addText("Комментарий педагога: {$notes}", $italicText, ['spaceAfter' => 40]);
             }
@@ -491,7 +490,7 @@ class DocxExportRenderer implements ExportRendererInterface
             throw new \RuntimeException('Не удалось прочитать скомпилированный DOCX файл.');
         }
 
-        $fileName = "scenario-{$scenario->id}-v{$revision->version_number}.docx";
+        $fileName = "scenario-{$scenario->id}-v{$revision->number()}.docx";
 
         return [
             'content' => $content,

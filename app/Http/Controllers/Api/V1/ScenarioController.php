@@ -134,7 +134,7 @@ class ScenarioController extends Controller
                 'moderation_status' => $s->currentRevision?->moderationState?->status ?? 'pending_verification',
                 'current_revision' => $s->currentRevision ? [
                     'id' => $s->currentRevision->id,
-                    'version_number' => $s->currentRevision->version_number,
+                    'version_number' => $s->currentRevision->number(),
                     'change_description' => $s->currentRevision->change_description,
                     'moderation_status' => $s->currentRevision->moderationState?->status ?? 'pending_verification',
                 ] : null,
@@ -214,6 +214,14 @@ class ScenarioController extends Controller
 
         return ApiResponse::success([
             'id' => $scenario->id,
+            'author_id' => $scenario->user_id,
+            'versions' => $scenario->revisions()->visibleVersions()
+                ->select(['id', 'version_number', 'display_number', 'parent_number', 'created_at'])
+                ->withExists(['teacherSignoffs as confirmed' => fn ($q) => $q->where('is_confirmed', true)])
+                ->orderByDesc('version_number')->get()->map(fn ($item) => [
+                    'id' => $item->id, 'number' => $item->number(), 'parent' => $item->parentNumber(),
+                    'confirmed' => (bool) $item->confirmed, 'updated_at' => $item->created_at?->toIso8601String(),
+                ]),
             'quality_review' => $rev ? app(PedagogicalQualityGate::class)->forRevision($rev) : null,
             'generation' => $generation ? [
                 'id' => $generation->id, 'provider_name' => $generation->provider_name,
@@ -233,7 +241,7 @@ class ScenarioController extends Controller
             'updated_at' => $scenario->updated_at?->toIso8601String(),
             'current_revision' => $rev ? [
                 'id' => $rev->id,
-                'version_number' => $rev->version_number,
+                'version_number' => $rev->number(),
                 'change_description' => $rev->change_description,
                 'moderation_status' => $rev->moderationState?->status ?? 'pending_verification',
                 'concept' => $rev->concept,

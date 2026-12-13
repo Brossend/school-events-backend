@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Concerns\HasUuid7;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 
 class ScenarioRevision extends Model
 {
@@ -20,11 +22,15 @@ class ScenarioRevision extends Model
     public $timestamps = false;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
         'scenario_id',
         'version_number',
+        'display_number',
+        'parent_number',
+        'source_revision_id',
         'source_generation_run_id',
         'created_by_user_id',
         'content_payload',
@@ -65,6 +71,35 @@ class ScenarioRevision extends Model
         static::deleting(function () {
             throw new \LogicException('ScenarioRevision is strictly append-only and immutable. Deleting revisions is prohibited.');
         });
+    }
+
+    /** The immutable snapshot sequence and the teacher's version number diverge on overwrite. */
+    public function number(): int
+    {
+        return $this->display_number ?? $this->version_number;
+    }
+
+    public function parentNumber(): ?int
+    {
+        return $this->display_number === null && $this->version_number > 1
+            ? $this->version_number - 1 : $this->parent_number;
+    }
+
+    public function scopeVisibleVersions(Builder $query): void
+    {
+        $query->whereNotIn('scenario_revisions.id', DB::table('retired_scenario_revisions')->select('revision_id'));
+    }
+
+    public function scopeVisibleVersion(Builder $query, int $number): void
+    {
+        $query->visibleVersions()->whereRaw('COALESCE(display_number, version_number) = ?', [$number]);
+    }
+
+    public function retire(string $userId, string $reason): void
+    {
+        DB::table('retired_scenario_revisions')->insert([
+            'revision_id' => $this->id, 'user_id' => $userId, 'reason' => $reason, 'retired_at' => now(),
+        ]);
     }
 
     public function scenario(): BelongsTo

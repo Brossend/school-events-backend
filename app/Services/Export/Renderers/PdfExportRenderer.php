@@ -18,7 +18,7 @@ class PdfExportRenderer implements ExportRendererInterface
         $pdf->setPaper('a4', 'portrait');
         $content = $pdf->output();
 
-        $fileName = "scenario-{$scenario->id}-v{$revision->version_number}.pdf";
+        $fileName = "scenario-{$scenario->id}-v{$revision->number()}.pdf";
 
         return [
             'content' => $content,

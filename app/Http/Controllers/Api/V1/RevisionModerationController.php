@@ -14,6 +14,7 @@ use App\Services\TenantContext;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class RevisionModerationController extends Controller
 {
@@ -62,7 +63,7 @@ class RevisionModerationController extends Controller
         }
 
         $revision = ScenarioRevision::where('scenario_id', $scenario->id)
-            ->where('version_number', $version)
+            ->visibleVersion($version)
             ->first();
 
         if (! $revision) {
@@ -157,7 +158,7 @@ class RevisionModerationController extends Controller
         }
 
         $revision = ScenarioRevision::where('scenario_id', $scenario->id)
-            ->where('version_number', $version)
+            ->visibleVersion($version)
             ->first();
 
         if (! $revision) {
@@ -170,13 +171,13 @@ class RevisionModerationController extends Controller
         }
 
         // Enforce single active verification run per revision using DB transaction + lockForUpdate
-        $run = \Illuminate\Support\Facades\DB::transaction(function () use ($revision) {
-            $state = \Illuminate\Support\Facades\DB::table('revision_moderation_states')
+        $run = DB::transaction(function () use ($revision) {
+            $state = DB::table('revision_moderation_states')
                 ->where('revision_id', $revision->id)
                 ->lockForUpdate()
                 ->first();
 
-            $hasRunning = \Illuminate\Support\Facades\DB::table('verification_runs')
+            $hasRunning = DB::table('verification_runs')
                 ->where('revision_id', $revision->id)
                 ->where('status', 'running')
                 ->exists();
@@ -194,7 +195,7 @@ class RevisionModerationController extends Controller
                 'created_at' => now(),
             ]);
 
-            \Illuminate\Support\Facades\DB::table('revision_moderation_states')->updateOrInsert(
+            DB::table('revision_moderation_states')->updateOrInsert(
                 ['revision_id' => $revision->id],
                 [
                     'status' => 'running',

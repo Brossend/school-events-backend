@@ -19,12 +19,14 @@ class ExportJob extends Model
     public $timestamps = false;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     protected $fillable = [
         'revision_id',
         'user_id',
         'format',
+        'historical',
         'status',
         'provenance_fingerprint',
         'error_message',

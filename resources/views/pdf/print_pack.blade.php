@@ -142,7 +142,7 @@
         <h1>{{ $scenario->title }}</h1>
         <div style="font-size: 8.5pt; color: #475569;">
             Повод: <strong>{{ $occasionTitle ?? $scenario->title }}</strong> | 
-            Версия: <strong>{{ $revision->version_number }}</strong> |
+            Версия: <strong>{{ $revision->number() }}</strong> |
             Продолжительность: <strong>{{ $revision->total_duration_minutes ?? 45 }} мин.</strong>
         </div>
     </div>

@@ -14,6 +14,7 @@ use App\Services\TenantContext;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class TeacherSignoffController extends Controller
@@ -27,10 +28,15 @@ class TeacherSignoffController extends Controller
         Request $request,
         TenantContext $tenantContext
     ): JsonResponse {
+        return DB::transaction(fn () => $this->confirm($id, $version, $request, $tenantContext));
+    }
+
+    private function confirm(string $id, int $version, Request $request, TenantContext $tenantContext): JsonResponse
+    {
         $schoolId = $tenantContext->getSchoolId();
         $user = $request->user();
 
-        $scenario = Scenario::find($id);
+        $scenario = Scenario::lockForUpdate()->find($id);
         if (! $scenario) {
             return ApiResponse::error(
                 code: 'SCENARIO_NOT_FOUND',
@@ -64,7 +70,7 @@ class TeacherSignoffController extends Controller
 
         $revision = ScenarioRevision::with('moderationState')
             ->where('scenario_id', $scenario->id)
-            ->where('version_number', $version)
+            ->visibleVersion($version)
             ->first();
 
         if (! $revision) {

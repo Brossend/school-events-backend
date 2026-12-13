@@ -117,7 +117,7 @@ class ScenarioExportController extends Controller
 
         $revision = ScenarioRevision::with('moderationState')
             ->where('scenario_id', $scenario->id)
-            ->where('version_number', $version)
+            ->visibleVersion($version)
             ->first();
 
         if (! $revision) {
@@ -129,8 +129,8 @@ class ScenarioExportController extends Controller
             );
         }
 
-        // Must be current active revision
-        if ($scenario->current_revision_id !== $revision->id) {
+        $historical = $scenario->current_revision_id !== $revision->id;
+        if ($historical && ($request->header('X-Historical-Revision') !== $revision->id || $scenario->is_archived)) {
             return ApiResponse::error(
                 code: 'CANNOT_EXPORT_HISTORICAL_REVISION',
                 message: 'Экспорт доступен только для текущей активной ревизии сценария.',
@@ -260,6 +260,7 @@ class ScenarioExportController extends Controller
 
         // 9. Create ExportJob record with provenance fingerprint
         $job = ExportJob::create([
+            'historical' => $historical,
             'revision_id' => $revision->id,
             'user_id' => $user->id,
             'format' => $format,
@@ -362,7 +363,7 @@ class ScenarioExportController extends Controller
 
         $revision = ScenarioRevision::with('moderationState')
             ->where('scenario_id', $scenario->id)
-            ->where('version_number', $version)
+            ->visibleVersion($version)
             ->first();
 
         if (! $revision) {
@@ -411,7 +412,7 @@ class ScenarioExportController extends Controller
             $isJobMatching = (! empty($job->provenance_fingerprint) && $job->provenance_fingerprint === $currentFingerprint);
 
             $isDownloadable = ($job->status === 'ready')
-                && $isRevisionCurrent
+                && ($isRevisionCurrent || $job->historical)
                 && $isLiveProvenanceValid
                 && $isModerationPassed
                 && $isSignoffValid
@@ -564,7 +565,7 @@ class ScenarioExportController extends Controller
         }
 
         // 1. Prohibit downloading historical/outdated exports
-        if ($scenario->current_revision_id !== $job->revision_id) {
+        if ($scenario->current_revision_id !== $job->revision_id && (! $job->historical || $scenario->is_archived || ! $scenario->revisions()->visibleVersions()->whereKey($job->revision_id)->exists())) {
             return ApiResponse::error(
                 code: 'CANNOT_DOWNLOAD_HISTORICAL_EXPORT',
                 message: 'Скачивание экспорта исторической ревизии запрещено. Экспортируйте актуальную ревизию.',

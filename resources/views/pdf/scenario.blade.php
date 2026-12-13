@@ -225,7 +225,7 @@
         <div class="school-badge">{{ $scenario->school->name ?? 'Образовательная организация' }}</div>
         <h1>{{ $scenario->title }}</h1>
         <div style="font-size: 8pt; color: #64748b;">
-            Версия {{ $revision->version_number }} &bull;
+            Версия {{ $revision->number() }} &bull;
             Дата формирования: {{ $revision->created_at ? $revision->created_at->format('d.m.Y H:i') : date('d.m.Y H:i') }} &bull;
             Формат: {{ $fmtTypeRu ?: 'Классное мероприятие' }}
         </div>
