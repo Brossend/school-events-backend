@@ -1,379 +1,81 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Печатный комплект: {{ $scenario->title ?? 'Мероприятие' }}</title>
-    <style>
-        @page {
-            margin: 14mm 12mm 14mm 12mm;
-            size: a4 portrait;
-        }
-        body {
-            font-family: "DejaVu Sans", sans-serif;
-            font-size: 8.5pt;
-            line-height: 1.35;
-            color: #1e293b;
-        }
-        .header {
-            border-bottom: 2px solid #2563eb;
-            padding-bottom: 8px;
-            margin-bottom: 12px;
-        }
-        .school-badge {
-            font-size: 8.5pt;
-            font-weight: bold;
-            color: #64748b;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        h1 {
-            font-size: 14pt;
-            color: #0f172a;
-            margin: 4px 0 6px 0;
-            line-height: 1.25;
-        }
-        .doc-type {
-            font-size: 10pt;
-            font-weight: bold;
-            color: #2563eb;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-        }
-        .page-break {
-            page-break-after: always;
-        }
-        .section-title {
-            font-size: 11pt;
-            font-weight: bold;
-            color: #1e3a8a;
-            border-bottom: 1px solid #cbd5e1;
-            padding-bottom: 4px;
-            margin-top: 14px;
-            margin-bottom: 8px;
-        }
-        .card-box {
-            border: 1.5px dashed #64748b;
-            background-color: #f8fafc;
-            border-radius: 6px;
-            padding: 10px;
-            margin-bottom: 14px;
-        }
-        .cut-marker {
-            font-size: 7.5pt;
-            color: #94a3b8;
-            margin-bottom: 6px;
-            text-align: right;
-            font-style: italic;
-        }
-        .card-title {
-            font-size: 10pt;
-            font-weight: bold;
-            color: #0f172a;
-            margin-bottom: 4px;
-        }
-        .card-role {
-            font-size: 8.5pt;
-            font-weight: bold;
-            color: #2563eb;
-            margin-bottom: 6px;
-        }
-        .table-standard {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 6px;
-            margin-bottom: 10px;
-        }
-        .table-standard th, .table-standard td {
-            border: 1px solid #cbd5e1;
-            padding: 5px 8px;
-            font-size: 8pt;
-            vertical-align: top;
-        }
-        .table-standard th {
-            background-color: #f1f5f9;
-            font-weight: bold;
-            color: #334155;
-            text-align: left;
-        }
-        .empty-placeholder {
-            border: 1px solid #e2e8f0;
-            background-color: #f8fafc;
-            padding: 12px;
-            border-radius: 4px;
-            color: #64748b;
-            font-style: italic;
-            text-align: center;
-            margin: 10px 0;
-        }
-        .signoff-stamp {
-            border: 1.5px solid #2563eb;
-            background-color: #eff6ff;
-            padding: 8px 12px;
-            border-radius: 6px;
-            margin-top: 14px;
-        }
-        .badge {
-            display: inline-block;
-            padding: 2px 6px;
-            font-size: 7.5pt;
-            font-weight: bold;
-            border-radius: 3px;
-        }
-        .badge-verified {
-            background-color: #dcfce7;
-            color: #166534;
-        }
-        .badge-unverified {
-            background-color: #fef9c3;
-            color: #854d0e;
-        }
-        .badge-rejected {
-            background-color: #fee2e2;
-            color: #991b1b;
-        }
-    </style>
+<meta charset="UTF-8">
+<title>Печатный комплект · {{ $scenario->title }}</title>
+@include('pdf.style')
+<style>
+.memo { font-size:9.5pt; line-height:1.22; }
+.memo p { margin-bottom:3pt; }
+.sheet { page-break-before:always; }
+.line { height:26pt; border-bottom:1pt solid #d9e5ec; }
+.answer { border-top:1pt dashed #526b79; padding:10pt 0; margin-top:16pt; }
+.table-standard { width:100%; border-collapse:collapse; font-size:9pt; }
+td,th { padding:5pt; border:1pt solid #d9e5ec; }
+.section-title { margin:14pt 0 7pt; font-weight:bold; color:#08784f; }
+.badge-unverified { color:#924708; }
+</style>
 </head>
 <body>
-
-    <!-- ОБЛОЖКА И ПАМЯТКА ПЕДАГОГА -->
-    <div class="header">
-        <div class="school-badge">{{ $scenario->school->name ?? 'Школьные события' }}</div>
-        <div class="doc-type">ПЕЧАТНЫЙ КОМПЛЕКТ МАТЕРИАЛОВ (A4 PRINT PACK)</div>
-        <h1>{{ $scenario->title }}</h1>
-        <div style="font-size: 8.5pt; color: #475569;">
-            Повод: <strong>{{ $occasionTitle ?? $scenario->title }}</strong> | 
-            Версия: <strong>{{ $revision->number() }}</strong> |
-            Продолжительность: <strong>{{ $revision->total_duration_minutes ?? 45 }} мин.</strong>
-        </div>
-    </div>
-
-    <!-- РАЗДЕЛ 1: ПАМЯТКА И ЧЕКЛИСТ ПЕДАГОГА -->
-    <div class="section-title">1. Памятка и организационный чек-лист педагога</div>
-    <p style="margin-bottom: 8px;">Данная памятка содержит пошаговый регламент подготовки и проведения воспитательного мероприятия, а также перечень обязательного оборудования.</p>
-
-    <table class="table-standard">
-        <thead>
-            <tr>
-                <th style="width: 8%;">Чек</th>
-                <th style="width: 25%;">Этап регламента</th>
-                <th style="width: 15%;">Тайминг</th>
-                <th style="width: 52%;">Организационные действия педагога</th>
-            </tr>
-        </thead>
-        <tbody>
-            @php $stNum = 1; @endphp
-            @foreach($stages as $st)
-                @php
-                    $sTitle = is_object($st) ? $st->title : ($st['title'] ?? "Этап {$stNum}");
-                    $sDur = is_object($st) ? $st->duration_minutes : ($st['duration_minutes'] ?? 0);
-                    $sTeacher = is_object($st) ? ($st->teacher_actions ?? '') : ($st['teacher_actions'] ?? '');
-                @endphp
-                <tr>
-                    <td style="text-align: center; font-weight: bold; font-size: 10pt;">[ &nbsp; ]</td>
-                    <td><strong>Этап {{ $stNum }}:</strong> {{ $sTitle }}</td>
-                    <td>{{ $sDur }} мин.</td>
-                    <td>{{ $sTeacher ?: 'Проведение этапа в соответствии с методическими рекомендациями.' }}</td>
-                </tr>
-                @php $stNum++; @endphp
-            @endforeach
-        </tbody>
-    </table>
-
-    <table class="table-standard" style="margin-top: 10px;">
-        <thead>
-            <tr>
-                <th style="width: 8%;">Чек</th>
-                <th style="width: 42%;">Необходимый реквизит и материалы</th>
-                <th style="width: 50%;">Правила безопасности и адаптации</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td style="text-align: center; font-weight: bold; font-size: 10pt;">[ &nbsp; ]</td>
-                <td>
-                    @if(!empty($props) && is_array($props))
-                        <ul style="margin: 0; padding-left: 14px;">
-                            @foreach($props as $prop)
-                                @if(is_array($prop))
-                                    @php
-                                        $itemName = $prop['item_name'] ?? ($prop['title'] ?? ($prop['name'] ?? 'Реквизит'));
-                                        $itemQty = $prop['quantity'] ?? null;
-                                        $itemAlt = $prop['alternative_if_missing'] ?? null;
-                                        $isMandatory = $prop['is_mandatory'] ?? true;
-                                    @endphp
-                                    <li style="margin-bottom: 3px;">
-                                        <strong>{{ $itemName }}</strong>
-                                        @if($itemQty) &mdash; <em>{{ $itemQty }}</em>@endif
-                                        @if($isMandatory) <span style="color: #2563eb; font-size: 7.5pt;">(Обязательно)</span>@else <span style="color: #64748b; font-size: 7.5pt;">(По возможности)</span>@endif
-                                        @if($itemAlt)
-                                            <br/><small style="color: #64748b;">Альтернатива при отсутствии: {{ $itemAlt }}</small>
-                                        @endif
-                                    </li>
-                                @else
-                                    <li>{{ $prop }}</li>
-                                @endif
-                            @endforeach
-                        </ul>
-                    @else
-                        Стандартный комплект оборудования учебного кабинета (проектор, доска, письменные принадлежности).
-                    @endif
-                </td>
-                <td>
-                    @if(!empty($safetyRules) && is_array($safetyRules))
-                        @foreach(array_slice($safetyRules, 0, 3) as $rule)
-                            <div>• {{ is_array($rule) ? json_encode($rule, JSON_UNESCAPED_UNICODE) : $rule }}</div>
-                        @endforeach
-                    @else
-                        Соблюдение правил безопасного поведения в классе и регламента работы в группах.
-                    @endif
-                </td>
-            </tr>
-        </tbody>
-    </table>
-
-    @php
-        $cardItems = $printableCards;
-        if (empty($cardItems) && !empty($materialsPayload['printable_cards'])) {
-            $cardItems = $materialsPayload['printable_cards'];
-        } elseif (empty($cardItems) && !empty($materialsPayload['cards'])) {
-            $cardItems = $materialsPayload['cards'];
-        }
-    @endphp
-
-    @if(!empty($cardItems) && is_array($cardItems))
-    <div class="page-break"></div>
-
-    <!-- РАЗДЕЛ 2: КАРТОЧКИ ЗАДАНИЙ ДЛЯ УЧАЩИХСЯ -->
-    <div class="header">
-        <div class="school-badge">{{ $scenario->school->name ?? 'Школьные события' }}</div>
-        <div class="doc-type">РАЗДАТОЧНЫЙ МАТЕРИАЛ: КАРТОЧКИ ЗАДАНИЙ</div>
-        <h1>{{ $scenario->title }}</h1>
-    </div>
-
-    <div class="section-title">2. Карточки заданий для малых групп и учащихся</div>
-
-
-        @foreach($cardItems as $cIndex => $card)
-            @php
-                $cTitle = $card['title'] ?? ("Карточка задания №" . ($cIndex + 1));
-                $cRole = $card['target_role'] ?? ($card['role'] ?? null);
-                $cQty = $card['quantity_per_group'] ?? null;
-                $frontText = $card['front_text'] ?? ($card['description'] ?? ($card['task'] ?? ''));
-                $backText = $card['back_text'] ?? null;
-                $cQuestions = $card['questions'] ?? ($card['items'] ?? []);
-            @endphp
-            <div class="card-box">
-                <div class="cut-marker">-- ✂ Линия разреза карточки --</div>
-                <div class="card-title">{{ $cTitle }}</div>
-                <div style="font-size: 8pt; color: #475569; margin-bottom: 6px;">
-                    @if($cRole)<strong>Назначение / Ролевая группа:</strong> {{ $cRole }} &bull; @endif
-                    @if($cQty)<strong>Тираж:</strong> {{ $cQty }} экз. на малую группу@endif
-                </div>
-
-                <!-- Лицевая сторона: Задание / Проблемная ситуация -->
-                <div style="background-color: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px; margin-bottom: 6px;">
-                    <div style="font-weight: bold; color: #1e3a8a; font-size: 8pt; margin-bottom: 3px;">
-                        [ Лицевая сторона: Содержание задания ]
-                    </div>
-                    <div style="line-height: 1.4;">{{ $frontText }}</div>
-                </div>
-
-                <!-- Оборотная сторона: Вопросы / Подсказки -->
-                @if($backText || !empty($cQuestions))
-                <div style="background-color: #f1f5f9; border: 1px dashed #94a3b8; border-radius: 4px; padding: 8px;">
-                    <div style="font-weight: bold; color: #334155; font-size: 8pt; margin-bottom: 3px;">
-                        [ Оборотная сторона: Вопросы для формулирования командного решения ]
-                    </div>
-                    @if($backText)
-                        <div style="line-height: 1.4; margin-bottom: 4px;">{{ $backText }}</div>
-                    @endif
-                    @if(!empty($cQuestions) && is_array($cQuestions))
-                        <ul style="margin: 2px 0 0 0; padding-left: 14px;">
-                            @foreach($cQuestions as $q)
-                                <li>{{ is_array($q) ? json_encode($q, JSON_UNESCAPED_UNICODE) : $q }}</li>
-                            @endforeach
-                        </ul>
-                    @endif
-                </div>
-                @endif
-            </div>
+@include('pdf.brand')
+<div class="memo">
+<p class="meta">ПАМЯТКА ПЕДАГОГА   /   ВЕРСИЯ {{ $revision->number() }}</p>
+<p class="title">{{ $scenario->title }}</p>
+<p class="band">{{ $occasionTitle ?? $scenario->title }}   ·   {{ $revision->total_duration_minutes }} мин</p>
+@foreach($revision->content_payload['preparation_checklist'] ?? [] as $item)
+    <p class="short">□  <strong>{{ \App\Services\Export\ScenarioDocument::PHASES[$item['timeline_phase'] ?? ''] ?? '' }}</strong> {{ $item['task_description'] ?? '' }}   ·   {{ $item['responsible_person'] ?? '' }}</p>
+@endforeach
+@if(!empty($signoff) && $signoff->is_confirmed)
+    <p class="meta">Подтвердил педагог · {{ $signoff->user?->name }} · {{ $signoff->confirmed_at?->format('d.m.Y H:i') }} UTC</p>
+@endif
+<p class="section">План проведения</p>
+@foreach($stages as $st)
+    <p class="plan"><strong>{{ data_get($st,'duration_minutes') }} мин   ·   {{ data_get($st,'title') }}</strong><br>{{ data_get($st,'teacher_actions') }}</p>
+@endforeach
+@if(!empty($props))
+    <p class="heading">Подготовьте заранее</p>
+    @foreach($props as $prop)
+        <p class="short">□  {{ $prop['item_name'] ?? $prop['name'] ?? $prop['title'] ?? (is_string($prop) ? $prop : '') }}
+        {{ $prop['quantity'] ?? '' }} {{ ($prop['is_mandatory'] ?? true) ? '(Обязательно)' : '(По возможности)' }}
+        @if(!empty($prop['alternative_if_missing'])) · Альтернатива: {{ $prop['alternative_if_missing'] }} @endif</p>
+    @endforeach
+@endif
+@foreach((array)($safetyRules ?? []) as $rule)
+    <p class="quote"><strong>Безопасность</strong>   {{ $rule }}</p>
+@endforeach
+</div>
+@foreach($printableCards ?: ($materialsPayload['printable_cards'] ?? $materialsPayload['cards'] ?? []) as $card)
+    <div class="sheet">
+        <p class="meta">КАРТОЧКА {{ $loop->iteration }}   /   {{ $scenario->title }}</p>
+        <p class="title">{{ $card['title'] ?? 'Задание' }}</p>
+        <p class="band">{{ $card['target_role'] ?? $card['role'] ?? 'Работа в группе' }} · {{ $card['quantity_per_group'] ?? 1 }} экз. на малую группу</p>
+        <p class="heading">Задание</p>
+        <p>Лицевая сторона: {{ $card['front_text'] ?? $card['description'] ?? $card['task'] ?? (is_string($card) ? $card : '') }}</p>
+        @foreach($card['questions'] ?? $card['items'] ?? [] as $question)
+            <p>{{ $question }}</p>
         @endforeach
-    @endif
-
-    @php
-        $handoutItems = $handouts;
-        if (empty($handoutItems) && !empty($materialsPayload['handouts'])) {
-            $handoutItems = $materialsPayload['handouts'];
-        }
-    @endphp
-
-    @if(!empty($handoutItems) && is_array($handoutItems))
-    <div class="page-break"></div>
-
-    <!-- РАЗДЕЛ 3: РАЗДАТОЧНЫЕ И СПРАВОЧНЫЕ МАТЕРИАЛЫ -->
-    <div class="header">
-        <div class="school-badge">{{ $scenario->school->name ?? 'Школьные события' }}</div>
-        <div class="doc-type">СПРАВОЧНЫЕ МАТЕРИАЛЫ И МАРШРУТНЫЕ ЛИСТЫ</div>
-        <h1>{{ $scenario->title }}</h1>
-    </div>
-
-    <div class="section-title">3. Раздаточные материалы и маршрутные листы</div>
-
-
-        @foreach($handoutItems as $hIndex => $handout)
-            @php
-                $hTitle = $handout['title'] ?? ("Раздаточный материал №" . ($hIndex + 1));
-                $hInstructions = $handout['instructions'] ?? '';
-                $templateContent = $handout['template_content'] ?? ($handout['content'] ?? ($handout['text'] ?? ''));
-            @endphp
-            <div style="border: 1px solid #cbd5e1; padding: 10px; margin-bottom: 12px; border-radius: 4px; background: #fff;">
-                <div style="font-size: 10pt; font-weight: bold; color: #1e3a8a; margin-bottom: 4px;">{{ $hTitle }}</div>
-                @if($hInstructions)
-                    <div style="font-size: 8pt; font-style: italic; color: #475569; margin-bottom: 6px;">
-                        <strong>Инструкция для малой группы:</strong> {{ $hInstructions }}
-                    </div>
-                @endif
-                
-                @if($templateContent)
-                    <div style="background-color: #f8fafc; border: 1px dashed #94a3b8; padding: 8px; border-radius: 4px; margin-top: 6px;">
-                        <div style="font-weight: bold; font-size: 8pt; color: #334155; margin-bottom: 4px;">
-                            Шаблон маршрутного листа (поля для заполнения учащимися):
-                        </div>
-                        <div style="line-height: 1.4; margin-bottom: 6px; font-style: italic; color: #475569;">
-                            {{ $templateContent }}
-                        </div>
-                        
-                        <!-- Бланки для заполнения малой группой -->
-                        <table class="table-standard" style="margin-top: 6px; background-color: #fff;">
-                            <thead>
-                                <tr>
-                                    <th style="width: 32%;">Поле маршрутного листа</th>
-                                    <th style="width: 68%;">Записи малой группы (заполняется от руки)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @php
-                                    $fields = preg_split('/[\/;,\n]+/', str_replace(['Поля:', 'Поля'], '', $templateContent));
-                                    $fields = array_filter(array_map('trim', $fields));
-                                    if (empty($fields)) {
-                                        $fields = ['Проблема / Кейс', 'Идеи группы', 'Выбранное решение', 'Аргументы', 'Роль участников'];
-                                    }
-                                @endphp
-                                @foreach($fields as $fld)
-                                    <tr>
-                                        <td style="font-weight: bold; background-color: #f8fafc; font-size: 7.5pt;">{{ $fld }}</td>
-                                        <td style="height: 26px; color: #94a3b8; font-size: 7.5pt;">[ ................................................................................. ]</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
+        <p class="heading">Наши ответы</p>
+        @for($i=0;$i<8;$i++)<div class="line"></div>@endfor
+        @if(!empty($card['back_text']))
+            <div class="answer">
+                <p class="meta">ОТРЕЖЬТЕ ИЛИ ЗАГНИТЕ ПО ЛИНИИ ПЕРЕД РАЗДАЧЕЙ</p>
+                <p>Оборотная сторона: {{ $card['back_text'] }}</p>
             </div>
-        @endforeach
-    @endif
-
-    <!-- РАЗДЕЛ 4: СПРАВОЧНЫЙ ЛИСТ ПЕРВОИСТОЧНИКОВ -->
+        @endif
+    </div>
+@endforeach
+@foreach($handouts ?: ($materialsPayload['handouts'] ?? []) as $sheet)
+    <div class="sheet">
+        <p class="meta">РАБОЧИЙ ЛИСТ {{ $loop->iteration }}   /   {{ $scenario->title }}</p>
+        <p class="title">{{ $sheet['title'] ?? 'Рабочий лист' }}</p>
+        <p class="quote">{{ $sheet['instructions'] ?? '' }}</p>
+        <p>{!! nl2br(e($sheet['template_content'] ?? $sheet['content'] ?? $sheet['text'] ?? (is_string($sheet) ? $sheet : ''))) !!}</p>
+        <p class="heading">Записи малой группы (заполняется от руки)</p>
+        @for($i=0;$i < (mb_strlen($sheet['template_content'] ?? '') > 750 ? 3 : 6);$i++)<div class="line"></div>@endfor
+    </div>
+@endforeach
+@if(!empty($claims))
+<div class="sheet">
     @php
         $hasAnyUnverified = false;
         foreach ($claims as $cChk) {
@@ -389,7 +91,7 @@
     @endphp
 
     <div class="section-title" style="margin-top: 16px;">
-        4. Справочный лист первоисточников и культурных утверждений
+        Справочный лист первоисточников и культурных утверждений
         @if($hasAnyUnverified)
             <span style="font-size: 8pt; font-weight: normal; color: #b45309;">(содержит утверждения, требующие проверки)</span>
         @endif
@@ -418,7 +120,7 @@
                             $evStr = [];
                             if ($hasEvidence) {
                                 foreach ($evs as $e) {
-                                    $evStr[] = ($e['source_title'] ?? 'Источник') . ($e['citation_locator'] ? " ({$e['citation_locator']})" : '');
+                                    $evStr[] = ($e['source_title'] ?? 'Источник') . (!empty($e['citation_locator']) ? " ({$e['citation_locator']})" : '');
                                 }
                             }
                             $isVerified = ($cStatus === 'verified_authentic' && $hasEvidence);
@@ -446,19 +148,8 @@
         </table>
     @endif
 
-    <!-- ОТМЕТКА О СОГЛАСОВАНИИ -->
-    @if($signoff)
-        <div class="signoff-stamp">
-            <div style="font-size: 9pt; font-weight: bold; color: #1e3a8a; margin-bottom: 3px;">
-                ОТМЕТКА О ДОПУСКЕ МАТЕРИАЛОВ К ПЕЧАТИ И ПРОВЕДЕНИЮ
-            </div>
-            <div>
-                Педагог: <strong>{{ $signoff->user->name ?? 'Педагог-организатор' }}</strong> | 
-                Дата допуска: <strong>{{ $signoff->confirmed_at ? $signoff->confirmed_at->format('d.m.Y H:i') : date('d.m.Y H:i') }}</strong> | 
-                Чек-лист безопасности и хронометража: <strong>Подтверждён</strong>
-            </div>
-        </div>
-    @endif
 
+</div>
+@endif
 </body>
 </html>

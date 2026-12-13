@@ -1145,6 +1145,17 @@ class MultiFormatExportAndHistoryTest extends TestCase
             ],
         ];
 
+        $payload['format'] = ['format_type' => 'quiz', 'scale' => 'class_level'];
+        $payload['target_audience'] = ['target_grades' => [7], 'participants_count_min' => 18, 'participants_count_max' => 22, 'family_involvement' => true];
+        $payload['stages'][0] += [
+            'dialogue_prompts' => ['Что означает этот узор?', 'Какие краски выберем?'],
+            'teacher_tips' => 'Дайте минуту подумать',
+            'transition_text' => 'Теперь перенесём узор на бумагу',
+        ];
+        $payload['pedagogical_mechanism'] = ['description' => 'Сравнение техник росписи'];
+        $payload['preparation_checklist'] = [['timeline_phase' => 'day_before', 'task_description' => 'Разложить кисти', 'responsible_person' => 'Помощник']];
+        $payload['materials']['presentation_slides'] = [['title' => 'Уральские мотивы', 'bullet_points' => ['Розаны и ягоды'], 'speaker_notes' => 'Спросите о палитре', 'visual_recommendations' => 'Фото подноса']];
+
         $richRev = ScenarioRevision::create([
             'scenario_id' => $this->scenario->id,
             'version_number' => 3,
@@ -1211,6 +1222,14 @@ class MultiFormatExportAndHistoryTest extends TestCase
         @unlink($tempDocx);
 
         // Assert pedagogical task keys
+        $html = view('pdf.scenario', ['scenario' => $this->scenario, 'revision' => $richRev])->render();
+        foreach ([$html, $xml] as $document) {
+            foreach (['Интеллектуальная викторина', '7 класс', 'Участников: 18–22', 'Участие семьи: да', 'Что означает этот узор?', 'Какие краски выберем?', 'Дайте минуту подумать', 'Теперь перенесём узор на бумагу', 'Сравнение техник росписи', 'Разложить кисти', 'Помощник', 'Уральские мотивы', 'Розаны и ягоды', 'Спросите о палитре', 'Фото подноса', '00:00–45:00'] as $expected) {
+                $this->assertStringContainsString($expected, $document);
+            }
+            $this->assertStringNotContainsString('Классный час', $document);
+        }
+
         $this->assertStringContainsString('Личностные', $xml);
         $this->assertStringContainsString('Воспитание уважения к труду ремесленников', $xml);
         $this->assertStringContainsString('Метапредметные', $xml);

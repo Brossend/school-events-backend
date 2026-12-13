@@ -11,8 +11,8 @@ use PhpOffice\PhpPresentation\IOFactory as PresIOFactory;
 use PhpOffice\PhpPresentation\PhpPresentation;
 use PhpOffice\PhpPresentation\Slide;
 use PhpOffice\PhpPresentation\Style\Alignment;
-use PhpOffice\PhpPresentation\Style\Bullet;
 use PhpOffice\PhpPresentation\Style\Color;
+use PhpOffice\PhpPresentation\Style\Fill;
 
 class PptxExportRenderer implements ExportRendererInterface
 {
@@ -38,7 +38,7 @@ class PptxExportRenderer implements ExportRendererInterface
             $docProps->setSubject('Презентация сценария воспитательного мероприятия');
             $docProps->setDescription("Версия сценария {$revision->number()}");
 
-            $slideSpecs = $this->resolveSlides($revision, $payload, $claims, $stages, $school?->name);
+            $slideSpecs = $this->paginate($this->resolveSlides($revision, $payload, $claims, $stages, $school?->name));
 
             foreach ($slideSpecs as $index => $spec) {
                 $slide = ($index === 0) ? $presentation->getActiveSlide() : $presentation->createSlide();
@@ -104,6 +104,9 @@ class PptxExportRenderer implements ExportRendererInterface
 
         $slides = [];
         foreach (is_array($rawSlides) ? $rawSlides : [] as $rawSlide) {
+            if (is_string($rawSlide)) {
+                $rawSlide = ['title' => $rawSlide];
+            }
             if (! is_array($rawSlide)) {
                 continue;
             }
@@ -173,64 +176,89 @@ class PptxExportRenderer implements ExportRendererInterface
         return $slides;
     }
 
-    /**
-     * Build visually distinct and cleanly aligned slide in 16:9 ratio.
-     *
-     * @param array{
-     *     title: string,
-     *     subtitle: string,
-     *     bullets: list<string>,
-     *     provenance_tag: ?string,
-     *     speaker_notes: string
-     * } $spec
-     */
+    private function splitPoint(string $point): array
+    {
+        $parts = [];
+        foreach (preg_split('/\R/u', $point, -1, PREG_SPLIT_NO_EMPTY) as $line) {
+            while (mb_strlen($line) > 280) {
+                $cut = mb_strrpos(mb_substr($line, 0, 280), ' ') ?: 280;
+                $parts[] = mb_substr($line, 0, $cut);
+                $line = ltrim(mb_substr($line, $cut));
+            }
+            $parts[] = $line;
+        }
+
+        return $parts;
+    }
+
+    private function paginate(array $slides): array
+    {
+        $pages = [];
+        foreach ($slides as $slide) {
+            $lines = 0;
+            $items = [];
+            foreach ($slide['bullets'] as $point) {
+                foreach ($this->splitPoint($point) as $part) {
+                    $height = max(1, (int) ceil(mb_strlen($part) / 54));
+                    if ($items && $lines + $height > 6) {
+                        $pages[] = ['bullets' => $items] + $slide;
+                        $items = [];
+                        $lines = 0;
+                    }
+                    $lines += $height;
+                    $items[] = $part;
+                }
+            }
+            $pages[] = ['bullets' => $items] + $slide;
+        }
+
+        return $pages;
+    }
+
     protected function buildSlide(Slide $slide, array $spec, int $slideNumber, int $slideCount): void
     {
-        // 1. Slide Title Box
-        $titleShape = $slide->createRichTextShape();
-        $titleShape->setHeight(70)->setWidth(860)->setOffsetX(50)->setOffsetY(40);
-        $titleParagraph = $titleShape->createParagraph();
-        $titleRun = $titleParagraph->createTextRun($spec['title']);
-        $titleRun->getFont()->setName('Calibri')->setSize(24)->setBold(true)->setColor(new Color('FF1A365D'));
+        $box = static function (int $x, int $y, int $w, int $h, ?string $background = null) use ($slide) {
+            $shape = $slide->createRichTextShape();
+            $shape->setOffsetX($x)->setOffsetY($y)->setWidth($w)->setHeight($h);
+            $shape->setInsetLeft(0)->setInsetRight(0)->setInsetTop(0)->setInsetBottom(0);
+            if ($background) {
+                $shape->getFill()->setFillType(Fill::FILL_SOLID)->setStartColor(new Color('FF'.$background));
+            }
 
-        // 2. Subtitle Box
-        if (! empty($spec['subtitle'])) {
-            $subShape = $slide->createRichTextShape();
-            $subShape->setHeight(35)->setWidth(860)->setOffsetX(50)->setOffsetY(115);
-            $subParagraph = $subShape->createParagraph();
-            $subRun = $subParagraph->createTextRun($spec['subtitle']);
-            $subRun->getFont()->setName('Calibri')->setSize(13)->setItalic(true)->setColor(new Color('FF4A5568'));
+            return $shape;
+        };
+        $text = static function ($shape, string $value, int $size, string $color, bool $bold = true) {
+            $run = $shape->getActiveParagraph()->createTextRun($value);
+            $run->getFont()->setName('Calibri')->setSize($size)->setBold($bold)->setColor(new Color('FF'.$color));
+        };
+        $box(0, 0, 960, 540, 'F6F9FC');
+        $box(0, 0, 593, 6, '08784F');
+        $box(593, 0, 367, 6, '2258BA');
+        $text($box(52, 30, 470, 34), 'Школьные события', 15, '1B3443');
+        $badge = $box(750, 26, 158, 34, '08784F');
+        $badge->setInsetTop(4);
+        $badge->getActiveParagraph()->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $text($badge, 'Сбер × УрФУ', 14, 'FFFFFF');
+        $text($box(52, 83, 225, 26), "Слайд $slideNumber / $slideCount", 12, '08784F');
+        $text($box(52, 111, 855, 86), $spec['title'], mb_strlen($spec['title']) > 75 ? 21 : 27, '1B3443');
+        if ($spec['subtitle'] !== '') {
+            $text($box(52, 195, 855, 47), $spec['subtitle'], 14, '2258BA', false);
+        }
+        $box(52, 247, 856, 220, 'FFFFFF');
+        $box(52, 247, 5, 220, '08784F');
+        $items = $spec['bullets'];
+        $size = mb_strlen(implode(' ', $items)) > 180 || count($items) > 4 ? 16 : 20;
+        $body = $box(79, 262, 804, 197);
+        foreach ($items as $i => $item) {
+            if ($i) {
+                $body->createParagraph();
+            }
+            $text($body, (count($items) > 1 ? '•  ' : '').$item, $size, '1B3443', false);
+        }
+        if ($spec['provenance_tag']) {
+            $text($box(52, 482, 850, 32), $spec['provenance_tag'], 12, '2258BA');
         }
 
-        // 3. Main Content Box (Bullet Points)
-        $contentShape = $slide->createRichTextShape();
-        $contentShape->setHeight(300)->setWidth(860)->setOffsetX(50)->setOffsetY(160);
-
-        foreach ($spec['bullets'] as $bullet) {
-            $bulletParagraph = $contentShape->createParagraph();
-            $bulletParagraph->getBulletStyle()->setBulletType(Bullet::TYPE_BULLET);
-            $bulletRun = $bulletParagraph->createTextRun(" {$bullet}");
-            $bulletRun->getFont()->setName('Calibri')->setSize(16)->setColor(new Color('FF2D3748'));
-        }
-
-        // 4. Provenance Tag / Badge (Footer Left)
-        if (! empty($spec['provenance_tag'])) {
-            $tagShape = $slide->createRichTextShape();
-            $tagShape->setHeight(30)->setWidth(600)->setOffsetX(50)->setOffsetY(480);
-            $tagParagraph = $tagShape->createParagraph();
-            $tagRun = $tagParagraph->createTextRun($spec['provenance_tag']);
-            $tagRun->getFont()->setName('Calibri')->setSize(11)->setBold(true)->setColor(new Color('FF2C5282'));
-        }
-
-        // 5. Slide Number (Footer Right)
-        $numShape = $slide->createRichTextShape();
-        $numShape->setHeight(30)->setWidth(150)->setOffsetX(760)->setOffsetY(480);
-        $numParagraph = $numShape->createParagraph();
-        $numParagraph->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-        $numRun = $numParagraph->createTextRun("Слайд {$slideNumber} / {$slideCount}");
-        $numRun->getFont()->setName('Calibri')->setSize(11)->setColor(new Color('FFA0AEC0'));
-
-        // 6. Speaker Notes for the Teacher
         if (! empty($spec['speaker_notes'])) {
             $note = $slide->getNote();
             $noteShape = $note->createRichTextShape();
