@@ -120,6 +120,43 @@ class OfflineCardRepairTest extends TestCase
         }
     }
 
+    public function test_card_slot_cannot_expand_another_roles_task(): void
+    {
+        $p = app(ScenarioRepairPlanner::class);
+        $f = $this->fixture();
+        $plan = $p->cardPlan($f['payload'], $f['errors'], $this->schema());
+        $wrong = $f['payload']['materials']['printable_cards'][0]['front_text'].' Объясните свой выбор группе.';
+        $this->expectException(ValidationException::class);
+        $p->merge($f['payload'], $this->cardPatch($wrong), ['materials'], [], $plan);
+    }
+
+    public function test_role_mixup_targets_only_the_incorrect_front(): void
+    {
+        $payload = LiteLlmProviderTest::readyPayload(LiteLlmProviderTest::requestFixture());
+        $cards = &$payload['materials']['printable_cards'];
+        $cards[0]['title'] = 'Карточка: Исследователь';
+        $cards[1]['title'] = 'Карточка: Дизайнер';
+        $cards[1]['front_text'] = 'Вы — Исследователь. '.$cards[1]['front_text'];
+        try {
+            app(ScenarioQualityValidator::class)->validate($payload);
+            $this->fail('Wrong role accepted');
+        } catch (ValidationException $e) {
+            $plan = app(ScenarioRepairPlanner::class)->cardPlan($payload, $e->errors(), $this->schema());
+            $this->assertSame(['card_1' => ['index' => 1, 'fields' => ['front_text']]], $plan);
+        }
+    }
+
+    public function test_repair_accepts_complete_handout_between_200_and_300_characters(): void
+    {
+        $request = LiteLlmProviderTest::requestFixture();
+        $payload = LiteLlmProviderTest::readyPayload($request);
+        $sheet = &$payload['materials']['handouts'][0];
+        $sheet['template_content'] = 'Рабочий лист. Запишите цель команды: ___. Распределите обязанности: ___. Укажите срок: ___. Объясните решение: ___. Заполненный пример: выпускаем газету в пятницу. Редактор сверяет текст во вторник, дизайнер готовит макет в среду.';
+        $this->assertLessThan(300, mb_strlen($sheet['template_content']));
+        app(ScenarioRepairPlanner::class)->validatePatch(['materials' => ['handouts' => [$sheet]]], ['materials'], $this->schema(), $request, [], ['handouts']);
+        app(ScenarioQualityValidator::class)->validate($payload);
+    }
+
     private function fakeProvider(array $payload, array $patches): void
     {
         Http::preventStrayRequests();

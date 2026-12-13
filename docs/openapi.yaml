@@ -3519,6 +3519,12 @@ components:
             type: object
         materials:
           type: object
+        teacher_instructions:
+          type: object
+        activities:
+          type: array
+          items:
+            type: object
     VerificationRunEnvelope:
       type: object
       required:

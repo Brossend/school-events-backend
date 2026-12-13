@@ -8,6 +8,8 @@ use Illuminate\Validation\ValidationException;
 
 class ScenarioQualityValidator
 {
+    public const HANDOUT_MIN_LENGTH = 200;
+
     public function validate(array $payload): void
     {
         $errors = [];
@@ -18,7 +20,20 @@ class ScenarioQualityValidator
         if (count($cards) < 2 || count($payload['materials']['presentation_slides']) < 3) {
             $errors['RULE_READY_MATERIALS_COUNT'] = 'Нужны минимум две содержательные карточки и три готовых слайда.';
         }
+        $titles = [];
+        foreach ($cards as $index => $item) {
+            $title = mb_strtolower(trim(preg_replace('/^карточка\s*[:№-]?\s*/iu', '', $item['title'] ?? '')));
+            if ($title !== '') {
+                $titles[$title] = $index;
+            }
+        }
         foreach ($cards as $i => $card) {
+            if (preg_match('/^\s*(?:вы|ты)\s*[-–—:]\s*([^.!?,:\n]+)[.!?,:\n]/iu', $card['front_text'], $match)) {
+                $role = mb_strtolower(trim($match[1]));
+                if (isset($titles[$role]) && $titles[$role] !== $i && $cards[$titles[$role]]['title'] !== $card['title']) {
+                    $errors['RULE_READY_CARD_ROLE_$.materials.printable_cards.'.$i.'.front_text'] = 'Обращение на лицевой стороне называет другую роль. Согласуйте задание с заголовком и оборотом этой карточки.';
+                }
+            }
             if (mb_strlen(trim($card['front_text'])) < 120 || mb_strlen(trim($card['back_text'])) < 40
                 || preg_match('/^(?:Часть(?: информации)?\s*\d+|Ответ на (?:головоломку|часть информации)\s*\d+)[.!]?$/ui', trim($card['front_text']))
                 || preg_match('/^(?:Ответ на|Решение)\s+(?:головоломк|часть информации|задани)[^.!]*[.!]?$/ui', trim($card['back_text']))) {
@@ -26,7 +41,7 @@ class ScenarioQualityValidator
             }
         }
         foreach ($payload['materials']['handouts'] as $i => $handout) {
-            if (mb_strlen($handout['template_content']) < 200 || ! $this->hasFilledExample($handout['template_content'])) {
+            if (mb_strlen($handout['template_content']) < self::HANDOUT_MIN_LENGTH || ! $this->hasFilledExample($handout['template_content'])) {
                 $errors['RULE_READY_HANDOUT_'.$i] = 'Раздаточный лист должен содержать готовый шаблон и заполненный вымышленный пример (>=200 символов).';
             }
         }

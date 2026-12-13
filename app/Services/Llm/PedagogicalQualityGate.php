@@ -133,7 +133,7 @@ class PedagogicalQualityGate
         }
         foreach ($payload['materials']['handouts'] ?? [] as $i => $handout) {
             $text = $handout['template_content'] ?? '';
-            if (mb_strlen(trim($text)) < 200 || (preg_match('/пример|образец/ui', $text, $m, PREG_OFFSET_CAPTURE)
+            if (mb_strlen(trim($text)) < ScenarioQualityValidator::HANDOUT_MIN_LENGTH || (preg_match('/пример|образец/ui', $text, $m, PREG_OFFSET_CAPTURE)
                 && mb_strlen(preg_replace('/[_\s.]+/u', '', substr($text, $m[0][1] + strlen($m[0][0])))) < 80)) {
                 $add('EMPTY_HANDOUT', '$.materials.handouts.'.$i.'.template_content', $text, 'Раздаточный материал и заполненный пример должны быть содержательными.');
             }

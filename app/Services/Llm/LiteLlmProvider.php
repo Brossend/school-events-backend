@@ -164,7 +164,18 @@ class LiteLlmProvider implements VariantLlmProviderInterface
             if (! empty($repair['slide_plan'])) {
                 $prompt['messages'][0]['content'] .= "\nДля presentation_slides эта PATCH schema использует объект адресных слотов slide_N, НЕ массив. Верни ровно перечисленные слоты: ".json_encode($repair['slide_plan'], JSON_UNESCAPED_UNICODE).'. Существующим слайдам меняй только speaker_notes; заголовки, содержание и все остальные слайды уже сохранены. Для нового слота full=true заполни весь объект слайда по схеме. Если defer_until_solution=true, speaker_notes ОБЯЗАТЕЛЬНО начинаются точной фразой «Показывать только после общего решения.» без кавычек; затем напиши полную готовую речь для разбора после решения. Это сохраняет содержательные числа на слайде и запрещает раскрывать их до обмена. Нельзя удалять слайды или возвращать укороченный массив.';
             }
+            if (in_array('handouts', $repair['material_fields'] ?? [], true)) {
+                $prompt['messages'][0]['content'] .= "\nВ materials обязательно включи handouts с полями для заполнения и конкретным заполненным примером. Ориентир — 350–450 символов template_content.";
+            }
             if (! empty($repair['card_plan'])) {
+                // Use the very same keys in the input and the patch, including sparse plans.
+                $sourceCards = $repair['output']['materials']['printable_cards'];
+                $keyed = [];
+                foreach ($repair['card_plan'] as $slot => $target) {
+                    $keyed[$slot] = $sourceCards[$target['index']];
+                }
+                $repair['output']['materials']['printable_cards'] = $keyed;
+                $prompt['messages'][0]['content'] .= "\nКлюч card_N — точный идентификатор. Для каждого ключа используй только одноимённый исходный объект. Сверь title, задание и оборот. При расширении короткого текста сохрани исходное задание, дополни его конкретным шагом или критерием. Не переноси обязанности между ролями.";
                 $prompt['messages'][0]['content'] .= "\nДля printable_cards PATCH schema использует адресные слоты card_N, НЕ массив. Верни только перечисленные поля: ".json_encode($repair['card_plan'], JSON_UNESCAPED_UNICODE).'. Остальные поля, карточки, инструкции и числовые ответы уже сохранены. Исправленный front_text содержит не менее 120 символов содержательной инструкции, back_text — не менее 40; нельзя добивать длину пустыми фразами, шаблонами или раскрывать ответ на лицевой стороне.';
             }
             $prompt['messages'][] = ['role' => 'assistant', 'content' => json_encode($repair['output'], JSON_UNESCAPED_UNICODE)];

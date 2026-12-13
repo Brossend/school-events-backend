@@ -149,6 +149,8 @@ class ScenarioRevisionController extends Controller
             'stages.*.teacher_actions' => 'required_with:stages|string',
             'stages.*.student_actions' => 'required_with:stages|string',
             'materials' => 'sometimes',
+            'teacher_instructions' => 'sometimes|array',
+            'activities' => 'sometimes|array|list|min:1',
         ];
 
         $validator = Validator::make($request->all(), $rules);
@@ -290,8 +292,10 @@ class ScenarioRevisionController extends Controller
                     $mergedPayload['format']['total_duration_minutes'] = $sum;
                 }
             }
-            if ($request->has('materials')) {
-                $mergedPayload['materials'] = $request->input('materials');
+            foreach (['materials', 'teacher_instructions', 'activities'] as $field) {
+                if ($request->has($field)) {
+                    $mergedPayload[$field] = $request->input($field);
+                }
             }
 
             // Validate merged payload with schema and semantic validator

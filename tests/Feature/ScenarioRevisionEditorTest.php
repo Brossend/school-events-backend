@@ -233,7 +233,13 @@ class ScenarioRevisionEditorTest extends TestCase
             ->patchJson("$base/revisions/$number", $data);
         $text = 'Новая концепция о космосе и первых космонавтах для участников мероприятия';
         $patch(1, ['save_mode' => 'update', 'concept' => $text])->assertConflict()->assertJsonPath('error.code', 'CONFIRMED_VERSION');
-        $patch(1, ['save_mode' => 'new', 'concept' => $text])->assertCreated();
+        $payload = $this->scenario->currentRevision->content_payload;
+        $payload['teacher_instructions']['methodological_recommendations'] = ['Дайте группам время сверить варианты.'];
+        $payload['activities'][0]['rules_and_instructions'] = 'Обсудите наблюдения и запишите одно общее решение.';
+        $patch(1, ['save_mode' => 'new', 'concept' => $text, 'teacher_instructions' => $payload['teacher_instructions'], 'activities' => $payload['activities']])
+            ->assertCreated()
+            ->assertJsonPath('data.current_revision.content_payload.activities.0.rules_and_instructions', $payload['activities'][0]['rules_and_instructions'])
+            ->assertJsonPath('data.current_revision.content_payload.teacher_instructions.methodological_recommendations.0', 'Дайте группам время сверить варианты.');
         $old = $this->scenario->refresh()->current_revision_id;
         $patch(2, ['save_mode' => 'update', 'concept' => $text.'!'])->assertCreated()->assertJsonPath('data.current_revision.version_number', 2);
         $this->assertSame($text, ScenarioRevision::findOrFail($old)->concept);

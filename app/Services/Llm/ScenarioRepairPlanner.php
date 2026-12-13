@@ -215,7 +215,7 @@ class ScenarioRepairPlanner
             $cards['minItems'] = 5;
             $handouts = &$properties['materials']['properties']['handouts'];
             $handouts['maxItems'] = 1;
-            $handouts['items']['properties']['template_content']['minLength'] = 300;
+            $handouts['items']['properties']['template_content']['minLength'] = ScenarioQualityValidator::HANDOUT_MIN_LENGTH;
             $properties['materials']['properties']['presentation_slides']['items']['properties']['speaker_notes']['minLength'] = 100;
             $properties['materials']['properties']['presentation_slides']['minItems'] = 3;
         }
@@ -341,6 +341,26 @@ class ScenarioRepairPlanner
             foreach ($cardPlan as $name => $target) {
                 if (array_diff(array_keys($updates[$name]), $target['fields']) || array_diff($target['fields'], array_keys($updates[$name]))) {
                     throw ValidationException::withMessages(['REPAIR_SCOPE' => 'Разрешены только повреждённые поля карточки из card_plan.']);
+                }
+                // A repair may expand the neighbouring task instead of its own.
+                foreach (['front_text', 'back_text'] as $side) {
+                    if (! isset($updates[$name][$side])) {
+                        continue;
+                    }
+                    $index = $target['index'];
+                    $new = $updates[$name][$side];
+                    $own = $cards[$index][$side] ?? '';
+                    foreach ($original['materials']['printable_cards'] as $other => $source) {
+                        $foreign = trim($source[$side] ?? '');
+                        if ($other === $index || mb_strlen($foreign) < 60 || str_contains($own, $foreign)) {
+                            continue;
+                        }
+                        if (str_contains($new, $foreign)) {
+                            throw ValidationException::withMessages([
+                                "RULE_READY_CARD_ROLE_$.materials.printable_cards.{$index}.{$side}" => 'Перенесено задание другой карточки. Сохраните исходную роль и конкретную задачу этого слота.',
+                            ]);
+                        }
+                    }
                 }
                 $cards[$target['index']] = array_replace($cards[$target['index']], $updates[$name]);
             }
