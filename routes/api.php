@@ -126,6 +126,14 @@ Route::middleware(['auth:sanctum', 'active', 'tenant'])->group(function () {
     Route::post('/traditions/{id}/versions', [SchoolTraditionController::class, 'createVersion']);
 
     // BE-003: Scenario Constructor & Asynchronous Generation
+    Route::controller(\App\Http\Controllers\Api\V1\MusicController::class)->group(function () {
+        Route::get('/music', 'index');
+        Route::get('/music/options', 'options');
+        Route::get('/music/download', 'download')->middleware('throttle:60,1');
+        Route::post('/music', 'store')->middleware('throttle:10,1');
+        Route::patch('/music/{id}', 'update')->whereUuid('id');
+    });
+
     Route::post('/scenario-requests', [ScenarioRequestController::class, 'store']);
     Route::get('/scenario-requests/{id}', [ScenarioRequestController::class, 'show']);
     Route::post('/scenario-requests/{id}/generate', [ScenarioRequestController::class, 'generate']);

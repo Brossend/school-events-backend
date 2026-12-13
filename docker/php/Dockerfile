@@ -5,7 +5,7 @@ RUN apk add --no-cache \
     curl \
     git \
     bash \
-    postgresql-client
+    postgresql-client fluidsynth soundfont-timgm ffmpeg
 
 # Install PHP extensions via installer
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/

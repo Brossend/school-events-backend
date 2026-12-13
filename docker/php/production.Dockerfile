@@ -3,6 +3,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev libzi
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j2 pdo_pgsql pgsql bcmath zip intl pcntl mbstring gd dom opcache \
     && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends fluidsynth timgm6mb-soundfont ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 WORKDIR /var/www/html
 COPY composer.json composer.lock ./
