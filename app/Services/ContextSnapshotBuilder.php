@@ -8,6 +8,7 @@ use App\Models\CalendarEvent;
 use App\Models\School;
 use App\Models\TraditionVersion;
 use App\Models\User;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class ContextSnapshotBuilder
 {
@@ -27,7 +28,7 @@ class ContextSnapshotBuilder
         if (! empty($validatedData['calendar_event_id'])) {
             $event = CalendarEvent::visibleTo($user, $school)->find($validatedData['calendar_event_id']);
             if (! $event || $event->status !== 'approved') {
-                throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException(
+                throw new AccessDeniedHttpException(
                     'Событие календаря недоступно или не утверждено для использования в текущей школе.'
                 );
             }
@@ -37,7 +38,7 @@ class ContextSnapshotBuilder
         if (! empty($validatedData['tradition_version_id'])) {
             $traditionVersion = TraditionVersion::with('tradition')->find($validatedData['tradition_version_id']);
             if (! $traditionVersion || ! $traditionVersion->tradition || ($traditionVersion->tradition->school_id !== $school->id && ! $user->isSystemAdmin())) {
-                throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException(
+                throw new AccessDeniedHttpException(
                     'Версия школьной традиции принадлежит другой образовательной организации.'
                 );
             }
@@ -128,6 +129,9 @@ class ContextSnapshotBuilder
             'school' => [
                 'id' => $school->id,
                 'name' => $school->name,
+                'short_name' => $school->short_name,
+                'city' => $school->city,
+                'description' => $school->settings['description'] ?? null,
                 'region_code' => $school->region_code,
             ],
             'occasion' => [
@@ -144,6 +148,9 @@ class ContextSnapshotBuilder
                     'id' => $traditionVersion->id,
                     'tradition_id' => $traditionVersion->tradition_id,
                     'tradition_title' => $traditionVersion->tradition?->title,
+                    'description' => $traditionVersion->tradition?->description,
+                    'established_year' => $traditionVersion->tradition?->established_year,
+                    'notes' => $traditionVersion->notes,
                     'academic_year' => $traditionVersion->academic_year,
                     'parameters_snapshot' => $traditionVersion->parameters_snapshot,
                 ] : null,

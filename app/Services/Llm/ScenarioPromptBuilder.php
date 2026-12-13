@@ -8,7 +8,7 @@ use App\Models\ScenarioRequest;
 
 class ScenarioPromptBuilder
 {
-    public const VERSION = 'school-methodist-1.5.3';
+    public const VERSION = 'school-methodist-1.6.0';
 
     public function build(ScenarioRequest $request, string $mode): array
     {
@@ -46,8 +46,62 @@ class ScenarioPromptBuilder
             'family_involvement' => $request->family_involvement, 'available_resources' => $request->available_resources,
             'pedagogical_constraints' => $request->pedagogical_constraints];
 
-        return ['parameters' => $parameters, 'occasion_title' => $snapshot['occasion']['title'] ?? $request->custom_event_title,
+        $occasion = $snapshot['occasion'] ?? [];
+        $data = ['parameters' => $parameters, 'occasion_title' => $occasion['title'] ?? $request->custom_event_title,
             'region_code' => $snapshot['school']['region_code'] ?? null, 'trusted_claims' => $claims, 'validated_task_brief' => app(PedagogicalTaskBrief::class)->forRequest($request)];
+        $version = $occasion['tradition_version'] ?? null;
+        if ($mode === 'universal' || $mode === 'without_cultural_context') {
+            $data['region_code'] = null;
+            if ($version) {
+                $data['occasion_title'] = 'Школьное мероприятие';
+            }
+
+            return $data;
+        }
+
+        $school = $snapshot['school'] ?? [];
+        $data['school_profile'] = array_filter([
+            'name' => $this->text($school['short_name'] ?? null, 200) ?? $this->text($school['name'] ?? null, 250),
+            'city' => $this->text($school['city'] ?? null, 100),
+            'description' => $this->text($school['description'] ?? null, 800),
+        ]);
+        if ($version) {
+            $params = $version['parameters_snapshot'] ?? [];
+            $concept = $params['concept'] ?? [];
+            $data['occasion_title'] = $this->text($concept['title'] ?? null, 250) ?? $data['occasion_title'];
+            $data['tradition'] = array_filter([
+                'academic_year' => $this->text($version['academic_year'] ?? null, 20),
+                'description' => $this->text($concept['description'] ?? $version['description'] ?? null, 1000),
+                'established_year' => $this->text($concept['established_year'] ?? $version['established_year'] ?? null, 4),
+                'notes' => $this->text($version['notes'] ?? null, 1000),
+                'planned_date' => $this->text($params['planned_date'] ?? $params['date'] ?? null, 32),
+                'participants' => $this->text($params['participants'] ?? null, 300),
+                'participants_count' => $this->text($params['participants_count'] ?? null, 8),
+                'duration_minutes' => $this->text($params['duration_minutes'] ?? null, 6),
+                'available_resources' => $this->texts($params['available_resources'] ?? []),
+            ]);
+        }
+        if (isset($occasion['calendar_event'])) {
+            $data['event_description'] = $this->text($occasion['calendar_event']['description'] ?? null, 800);
+            $data['reading_titles'] = $this->texts(array_column($snapshot['cultural_provenance']['sources'] ?? [], 'title'));
+        }
+
+        return $data;
+    }
+
+    private function texts(mixed $values): array
+    {
+        return is_array($values) ? array_values(array_filter(array_map(fn ($item) => $this->text($item, 200), array_slice($values, 0, 8)))) : [];
+    }
+
+    private function text(mixed $value, int $limit): ?string
+    {
+        if (! is_string($value) && ! is_int($value)) {
+            return null;
+        }
+        $text = preg_replace('/\S+@\S+|(?<!\d)\+?\d(?:[ ()-]*\d){9,14}(?!\d)/u', '[контакт]', mb_substr(trim((string) $value), 0, $limit));
+
+        return $text === '' ? null : $text;
     }
 
     private function messages(ScenarioRequest $request, string $mode, string $instruction, array $data): array

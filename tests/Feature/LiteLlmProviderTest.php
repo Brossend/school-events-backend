@@ -7,6 +7,11 @@ namespace Tests\Feature;
 use App\Jobs\ExecuteGenerationRunJob;
 use App\Jobs\GenerateComparisonJob;
 use App\Models\ScenarioRequest;
+use App\Models\School;
+use App\Models\SchoolTradition;
+use App\Models\TraditionVersion;
+use App\Models\User;
+use App\Services\ContextSnapshotBuilder;
 use App\Services\Llm\GenerationOutputValidator;
 use App\Services\Llm\LiteLlmProvider;
 use App\Services\Llm\LlmProviderException;
@@ -502,5 +507,50 @@ class LiteLlmProviderTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('RULE_READY_HANDOUT_0', $e->errors());
         }
+    }
+
+    public function test_school_context_is_scoped_to_the_selected_version_and_mode(): void
+    {
+        $request = self::requestFixture();
+        $school = new School(['short_name' => 'Лицей', 'city' => 'Ревда', 'settings' => ['email' => 'private', 'description' => 'Театральная студия mail@example.ru']]);
+        $version = new TraditionVersion(['academic_year' => '2026-2027', 'notes' => 'Вести дневник', 'parameters_snapshot' => [
+            'concept' => ['title' => 'Сцена', 'description' => 'Театр теней', 'secret' => 'private'], 'participants' => 'Класс', 'planned_date' => '2027-02-05',
+        ]]);
+        $version->setRelation('tradition', new SchoolTradition(['title' => 'Новый заголовок', 'description' => 'Пьеса']));
+        $request->context_snapshot = app(ContextSnapshotBuilder::class)->build($school, new User(['name' => 'private']), $request->toArray(), null, $version);
+        $builder = app(ScenarioPromptBuilder::class);
+        $data = $builder->context($request, 'personalized');
+        $this->assertSame('Сцена', $data['occasion_title']);
+        $this->assertSame('Театр теней', $data['tradition']['description']);
+        $this->assertSame('Вести дневник', $data['tradition']['notes']);
+        $this->assertSame('Ревда', $data['school_profile']['city']);
+        $this->assertSame('Театральная студия [контакт]', $data['school_profile']['description']);
+        $this->assertStringNotContainsString('private', json_encode($data));
+        $this->assertStringNotContainsString('Вести дневник', $builder->build($request, 'personalized')['messages'][0]['content']);
+        foreach (['universal', 'without_cultural_context'] as $mode) {
+            $a = $builder->context($request, $mode);
+            $this->assertArrayNotHasKey('school_profile', $a);
+            $this->assertArrayNotHasKey('tradition', $a);
+            $this->assertSame('Школьное мероприятие', $a['occasion_title']);
+        }
+        $old = $request->context_snapshot;
+        $old['occasion']['tradition_version']['parameters_snapshot'] = ['date' => '2026-05-01', 'duration_minutes' => 25, 'available_resources' => ['Бумага', ['private']]];
+        $request->context_snapshot = $old;
+        $data = $builder->context($request, 'personalized');
+        $this->assertSame('Пьеса', $data['tradition']['description']);
+        $this->assertSame('2026-05-01', $data['tradition']['planned_date']);
+        $this->assertSame(['Бумага'], $data['tradition']['available_resources']);
+        $this->assertSame(45, $data['parameters']['duration_minutes']);
+    }
+
+    public function test_reading_titles_do_not_grant_trust(): void
+    {
+        $request = self::requestFixture();
+        $request->context_snapshot = ['occasion' => ['calendar_event' => ['description' => 'Тема']], 'cultural_provenance' => ['sources' => [['title' => 'Атлас', 'url' => 'private']]]];
+        $builder = app(ScenarioPromptBuilder::class);
+        $data = $builder->context($request, 'cultural_exploration');
+        $this->assertSame(['Атлас'], $data['reading_titles']);
+        $this->assertSame([], $data['trusted_claims']);
+        $this->assertArrayNotHasKey('reading_titles',$builder->context($request,'without_cultural_context'));
     }
 }
