@@ -99,7 +99,8 @@
         },
         "participants_count_min": { "type": "integer", "minimum": 5, "maximum": 500 },
         "participants_count_max": { "type": "integer", "minimum": 5, "maximum": 500 },
-        "family_involvement": { "type": "boolean" }
+        "family_involvement": { "type": "boolean" },
+        "family_involvement_level": { "enum": ["none", "home_support", "participation", "co_organization"] }
       }
     },
     "format": {

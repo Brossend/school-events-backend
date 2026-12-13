@@ -150,7 +150,7 @@ class PedagogicalQualityGateTest extends TestCase
         $r = app(LiteLlmProvider::class)->generate($request);
         $audit = json_decode($r['sanitized_prompt'], true);
         $this->assertSame('requires_review', $audit['quality_gate']['status']);
-        $this->assertSame('school-methodist-1.6.0', $r['prompt_version']);
+        $this->assertSame('school-methodist-1.6.1', $r['prompt_version']);
         Http::assertSentCount(1);
     }
 

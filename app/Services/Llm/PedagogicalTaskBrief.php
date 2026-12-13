@@ -12,6 +12,13 @@ class PedagogicalTaskBrief
     public function forRequest(ScenarioRequest $request): array
     {
         $brief = [];
+        if ($request->family_involvement_level !== null) {
+            $level = \App\Models\FamilyLevel::from($request->family_involvement_level);
+            $brief['family_guidance'] = $level->guidance();
+            if ($level !== \App\Models\FamilyLevel::None) {
+                $brief['family_alternative'] = 'Ребёнок без родственника работает с одноклассником или наставником без объяснения причин. Не требуй личных сведений.';
+            }
+        }
         if ($request->scale === 'all_school' && $request->participants_count >= 100) {
             $count = (int) $request->participants_count;
             $groups = (int) ceil($count / 15);

@@ -159,6 +159,7 @@ class ServerNormalizationService
                 'target_grades' => array_values($rawOutput['target_audience']['target_grades']),
                 'participants_count_min' => (int) $rawOutput['target_audience']['participants_count_min'],
                 'participants_count_max' => (int) $rawOutput['target_audience']['participants_count_max'],
+                ...array_intersect_key($contextSnapshot['pedagogical_parameters'] ?? [], ['family_involvement_level' => true]),
                 'family_involvement' => (bool) $rawOutput['target_audience']['family_involvement'],
             ],
             'format' => [

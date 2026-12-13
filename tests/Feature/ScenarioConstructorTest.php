@@ -505,4 +505,25 @@ class ScenarioConstructorTest extends TestCase
         $respAdmin->assertStatus(200)
             ->assertJsonPath('data.id', $req->id);
     }
+
+    public function test_family_levels_are_saved_and_used_in_generation(): void
+    {
+        $base = ['calendar_event_id' => $this->calendarEvent->id, 'scale' => 'class_level',
+            'format_type' => 'class_hour', 'target_grades' => [5], 'participants_count' => 20,
+            'duration_minutes' => 40, 'value_direction' => 'family'];
+        foreach (['none','home_support','participation','co_organization'] as $level) {
+            $input = $base + ['family_involvement' => $level !== 'none', 'family_involvement_level' => $level];
+            $response = $this->actingAs($this->teacherA)->postJson('/api/v1/scenario-requests', $input);
+            $response->assertCreated()->assertJsonPath('data.family_involvement_level', $level);
+            $saved = ScenarioRequest::findOrFail($response->json('data.id'));
+            $context = app(\App\Services\Llm\ScenarioPromptBuilder::class)->context($saved, 'personalized');
+            $this->assertSame($level, $context['parameters']['family_involvement_level']);
+            $this->assertNotEmpty($context['validated_task_brief']['family_guidance']);
+            $this->assertSame($level !== 'none', isset($context['validated_task_brief']['family_alternative']));
+        }
+        foreach (['none', 'unknown'] as $bad) {
+            $this->postJson('/api/v1/scenario-requests', $base + ['family_involvement' => true, 'family_involvement_level' => $bad])->assertStatus(422);
+        }
+        $this->postJson('/api/v1/scenario-requests', ['scale' => 'family_community', 'family_involvement' => true, 'family_involvement_level' => 'home_support'] + $base)->assertStatus(422);
+    }
 }

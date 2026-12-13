@@ -22,6 +22,13 @@ class ScenarioRequest extends Model
     protected $keyType = 'string';
     public $incrementing = false;
 
+    protected $appends = ['family_involvement_level'];
+
+    public function getFamilyInvolvementLevelAttribute(): ?string
+    {
+        return $this->context_snapshot['pedagogical_parameters']['family_involvement_level'] ?? null;
+    }
+
     protected $fillable = [
         'school_id',
         'user_id',

@@ -8,7 +8,7 @@ use App\Models\ScenarioRequest;
 
 class ScenarioPromptBuilder
 {
-    public const VERSION = 'school-methodist-1.6.0';
+    public const VERSION = 'school-methodist-1.6.1';
 
     public function build(ScenarioRequest $request, string $mode): array
     {
@@ -43,7 +43,7 @@ class ScenarioPromptBuilder
         $parameters = ['scale' => $request->scale, 'format_type' => $request->format_type,
             'target_grades' => $request->target_grades, 'participants_count' => $request->participants_count,
             'duration_minutes' => $request->duration_minutes, 'value_direction' => $request->value_direction,
-            'family_involvement' => $request->family_involvement, 'available_resources' => $request->available_resources,
+            'family_involvement' => $request->family_involvement, 'family_involvement_level' => $request->family_involvement_level, 'available_resources' => $request->available_resources,
             'pedagogical_constraints' => $request->pedagogical_constraints];
 
         $occasion = $snapshot['occasion'] ?? [];

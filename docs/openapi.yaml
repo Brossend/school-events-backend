@@ -2983,6 +2983,9 @@ components:
             - civic_responsibility
         family_involvement:
           type: boolean
+        family_involvement_level:
+          type: string
+          enum: [none, home_support, participation, co_organization]
         available_resources:
           type: array
           items:
@@ -3053,6 +3056,9 @@ components:
               type: string
             family_involvement:
               type: boolean
+            family_involvement_level:
+              type: [string, "null"]
+              enum: [none, home_support, participation, co_organization, null]
             available_resources:
               type: array
               items:

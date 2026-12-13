@@ -165,6 +165,7 @@ class ContextSnapshotBuilder
                 'duration_minutes' => (int) $validatedData['duration_minutes'],
                 'value_direction' => $validatedData['value_direction'],
                 'family_involvement' => (bool) $validatedData['family_involvement'],
+                ...array_intersect_key($validatedData, ['family_involvement_level' => true]),
                 'available_resources' => array_values($validatedData['available_resources'] ?? []),
                 'pedagogical_constraints' => $validatedData['pedagogical_constraints'] ?? null,
             ],

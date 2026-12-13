@@ -79,7 +79,8 @@ class ScenarioOutputTemplate
                 'front_text' => '__LLM_WRITE_only_this_role_information_and_real_task_min_140_chars_'.$i.'__',
                 'back_text' => '__LLM_WRITE_teacher_check_explanation_min_60_chars_'.$i.'__'];
         }
-        $template['roles'][] = [...$role, 'role_name' => $family ? 'Добровольный взрослый или школьный наставник' : 'Педагог-координатор', 'target_participants' => $family ? 'parents' : 'teachers', 'group_size' => $school ? 5 : 1];
+        $onsite = $family || \App\Models\FamilyLevel::tryFrom($request->family_involvement_level ?? '')?->onsite();
+        $template['roles'][] = [...$role, 'role_name' => $onsite ? 'Добровольный взрослый или школьный наставник' : 'Педагог-координатор', 'target_participants' => $onsite ? 'parents' : 'teachers', 'group_size' => $school ? 5 : 1];
         // Cultural literals remain exclusively in user JSON data, never interpolated into a system message.
         $template['cultural_claims'] = $mode === 'with_cultural_context' ? [$this->node($schema['properties']['cultural_claims']['items'], 'copy_trusted_claim')] : [];
 

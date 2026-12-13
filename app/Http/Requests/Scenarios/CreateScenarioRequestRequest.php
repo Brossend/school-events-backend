@@ -37,6 +37,7 @@ class CreateScenarioRequestRequest extends FormRequest
                 'civic_responsibility',
             ])],
             'family_involvement' => ['required', 'boolean'],
+            'family_involvement_level' => ['sometimes', 'string', Rule::enum(\App\Models\FamilyLevel::class)],
             'available_resources' => ['nullable', 'array'],
             'available_resources.*' => ['string', 'max:255'],
             'pedagogical_constraints' => ['nullable', 'string', 'max:1000'],
@@ -46,6 +47,16 @@ class CreateScenarioRequestRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $v) {
+            if ($this->has('family_involvement_level') && ! $v->errors()->has('family_involvement_level')) {
+                $level = \App\Models\FamilyLevel::from($this->input('family_involvement_level'));
+                if ($this->boolean('family_involvement') !== ($level !== \App\Models\FamilyLevel::None)) {
+                    $v->errors()->add('family_involvement_level', 'Уровень участия семьи не совпадает с выбранными условиями.');
+                }
+                if ($this->input('scale') === 'family_community' && ! $level->onsite()) {
+                    $v->errors()->add('scale', 'Для семейного мероприятия выберите участие на встрече или совместную организацию.');
+                }
+            }
+
             // Strict prohibition of school_id in body
             if ($this->has('school_id')) {
                 $v->errors()->add('school_id', 'Запрещено передавать school_id в теле запроса. Контекст школы определяется сервером.');

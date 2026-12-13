@@ -155,7 +155,7 @@ final class ScenarioDocument
             $age[$a['age_group'] ?? ''] ?? '',
             $grades ? implode(', ', (array) $grades).(count((array) $grades) === 1 ? ' класс' : ' классы') : ($a['description'] ?? ''),
             $min || $max ? 'Участников: '.($min && $max && $min !== $max ? "{$min}–{$max}" : ($min ?: $max)) : '',
-            isset($a['family_involvement']) ? 'Участие семьи: '.($a['family_involvement'] ? 'да' : 'нет') : ''])), 'Аудитория');
+            isset($a['family_involvement']) ? 'Участие семьи: '.(\App\Models\FamilyLevel::tryFrom($a['family_involvement_level'] ?? '')?->label() ?? ($a['family_involvement'] ? 'да' : 'нет')) : ''])), 'Аудитория');
         $doc->add('body', $valueDirectionMap[$direction] ?? $direction, 'Воспитательное направление');
         $doc->add('section', '1. Концепция и цели');
         $doc->add('body', $p['concept'] ?? $revision->concept);
