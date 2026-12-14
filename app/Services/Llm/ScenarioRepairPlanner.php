@@ -266,6 +266,10 @@ class ScenarioRepairPlanner
         }
 
         if ($cardPlan && isset($properties['materials'])) {
+            // merge() requires every planned card even when only slides failed the base schema.
+            if ($materialFields && ! in_array('printable_cards', $materialFields, true)) {
+                $materialFields[] = 'printable_cards';
+            }
             $item = $properties['materials']['properties']['printable_cards']['items'];
             $slots = [];
             foreach ($cardPlan as $name => $target) {

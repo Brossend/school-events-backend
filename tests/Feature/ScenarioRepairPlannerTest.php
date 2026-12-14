@@ -20,6 +20,33 @@ use Tests\TestCase;
 
 class ScenarioRepairPlannerTest extends TestCase
 {
+    public function test_slide_repair_also_requires_only_the_planned_card_fields(): void
+    {
+        $request = LiteLlmProviderTest::requestFixture();
+        $schema = json_decode(file_get_contents(base_path('docs/generation-output.schema.json')), true);
+        $ready = LiteLlmProviderTest::readyPayload($request);
+        $original = $ready;
+        $original['materials']['presentation_slides'][1]['speaker_notes'] = 'Педагог рассказывает.';
+        $errors = ['READY_SLIDE_SPEECH_$.materials.presentation_slides.1.speaker_notes' => ['speech']];
+        $planner = app(ScenarioRepairPlanner::class);
+        foreach ([2, 4] as $i) {
+            $original['materials']['printable_cards'][$i]['front_text'] = mb_substr($ready['materials']['printable_cards'][$i]['front_text'], 0, 98);
+        }
+        $slides = $planner->slidePlan($original, $errors, $schema, $request);
+        $cards = $planner->cardPlan($original, $errors, $schema);
+        $this->assertSame(['card_2', 'card_4'], array_keys($cards));
+        $args = [['materials'], $schema, $request, $slides, ['presentation_slides'], $cards];
+        $patch['materials']['presentation_slides']['slide_1']['speaker_notes'] = $ready['materials']['presentation_slides'][1]['speaker_notes'];
+        foreach ([2, 4] as $i) {
+            $patch['materials']['printable_cards']['card_'.$i]['front_text'] = $ready['materials']['printable_cards'][$i]['front_text'];
+        }
+        $planner->validatePatch($patch, ...$args);
+        $this->assertSame($ready, $planner->merge($original, $patch, ['materials'], $slides, $cards));
+        unset($patch['materials']['printable_cards']);
+        $this->expectException(ValidationException::class);
+        $planner->validatePatch($patch, ...$args);
+    }
+
     public function test_combined_custom_event_patch_requires_both_damaged_children_and_preserves_cards(): void
     {
         $request = LiteLlmProviderTest::requestFixture();
