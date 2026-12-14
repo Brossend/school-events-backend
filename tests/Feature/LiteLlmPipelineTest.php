@@ -68,12 +68,13 @@ class LiteLlmPipelineTest extends TestCase
 
                 return Http::response(LiteLlmProviderTest::completion($payload));
             }]);
-            $run = GenerationRun::create(['scenario_request_id' => $request->id, ...LlmRuntime::metadata(), 'status' => 'queued', 'attempts' => 0, 'created_at' => now()]);
+            $run = GenerationRun::create(['scenario_request_id' => $request->id, ...LlmRuntime::metadata(), 'status' => 'queued', 'attempts' => 3, 'created_at' => now()]);
             $job = new ExecuteGenerationRunJob($run->id);
             app()->call([$job, 'handle']);
             app()->call([$job, 'handle']);
             $run->refresh();
             $this->assertSame('completed', $run->status);
+            $this->assertSame(3, $run->attempts);
             $this->assertSame('litellm', $run->provider_name);
             $this->assertSame('actual-resolved-model', $run->model_identifier);
             $this->assertSame(34, $run->prompt_tokens);

@@ -98,6 +98,52 @@ class LiteLlmProviderTest extends TestCase
         return $payload;
     }
 
+    public function test_misplaced_recommendations_are_moved_or_merged_before_validation(): void
+    {
+        $request = self::requestFixture();
+        $valid = self::readyPayload($request);
+        $key = 'methodological_recommendations';
+        $misplaced = $both = $valid;
+        $misplaced[$key] = $valid['teacher_instructions'][$key];
+        unset($misplaced['teacher_instructions'][$key]);
+        $both[$key] = [...$misplaced[$key], 'Проверьте, что каждому участнику видна карточка.'];
+        Http::fake(['*' => Http::sequence()->push(self::completion($misplaced))->push(self::completion($both))]);
+        foreach ([$misplaced, $both] as $input) {
+            $result = app(LiteLlmProvider::class)->generate($request);
+            $expected = $valid;
+            $expected['teacher_instructions'][$key] = $input[$key];
+            $this->assertEquals($expected, $result['output_payload']);
+            $this->assertSame($input[$key], $result['output_payload']['teacher_instructions'][$key]);
+            $this->assertSame($input, json_decode($result['sanitized_prompt'], true)['generation_prompt']['raw_output_payload']);
+        }
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $r) => str_contains($r['messages'][0]['content'], 'только внутри teacher_instructions'));
+    }
+
+    public function test_recommendations_repair_cannot_hide_invalid_fields(): void
+    {
+        $request = self::requestFixture();
+        $valid = self::readyPayload($request);
+        $key = 'methodological_recommendations';
+        $bad = $valid;
+        $bad['teacher_instructions'][$key] = null;
+        $bad[$key] = ['Обсудите результат вместе.'];
+        $sequence = Http::sequence();
+        foreach ([$bad, $valid + [$key => [false]], $valid + [$key => ['x']],
+            $valid + [$key => ['Проверка инструкции'], 'unexpected' => true]] as $input) {
+            $sequence->push(self::completion($input));
+        }
+        Http::fake(['*' => $sequence]);
+        for ($i = 0; $i < 4; $i++) {
+            try {
+                app(LiteLlmProvider::class)->generate($request);
+                $this->fail('Invalid output accepted');
+            } catch (LlmProviderException $e) {
+                $this->assertSame('VALIDATION_FAILED', $e->errorCode);
+            }
+        }
+    }
+
     public function test_configuration_selects_provider_without_hidden_fallback(): void
     {
         $this->assertInstanceOf(ReviewedScenarioProvider::class, app(LlmProviderInterface::class));

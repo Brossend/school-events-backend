@@ -54,7 +54,8 @@ class ExecuteGenerationRunJob implements ShouldQueue
             }
             $r->update([
                 'status' => 'running',
-                'attempts' => $r->attempts + 1,
+                // The controller already assigns the ordinal for explicit retries.
+                'attempts' => max(1, $r->attempts),
                 'sanitized_prompt' => json_encode(['execution_started_at' => now()->toIso8601String()]),
             ]);
 
