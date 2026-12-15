@@ -31,9 +31,7 @@ Thumbs.db
 *.zip
 cookies.txt
 
-# REPO-001: local runtimes, credentials and generated delivery artifacts.
 .mcp.json
-.claude/settings.local.json
 .junie/
 .cache/
 .composer-cache/
@@ -64,8 +62,29 @@ vendor/
 **/screenshots/
 **/test-results/
 **/playwright-report/
-docs/**/*.png
-docs/**/*.jpg
-docs/**/*.jpeg
-docs/**/*.webp
-docs/**/downloads/
+*.sql
+*.sql.gz
+*.backup
+*.tar.gz
+*.pfx
+*.jks
+*.env
+*.env.local
+.claude/
+.codex/
+test-results/
+*.exit
+*.bundle
+*.patch
+*.har
+auth.json
+coverage/
+*.jsonl
+*.sql.bak
+*.tar
+*.db
+*.kdbx
+*.p8
+*.ppk
+id_rsa
+id_ed25519

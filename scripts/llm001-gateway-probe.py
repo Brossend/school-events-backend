@@ -3,7 +3,8 @@ from pathlib import Path
 import concurrent.futures, json, re, time, urllib.request, urllib.error
 
 ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT.parent/'schoolFrontend/docs/llm001'
+OUT=ROOT.parent/'schoolFrontend/test-results/generation'
+OUT.mkdir(parents=True, exist_ok=True)
 KEY=re.search(r'^LITELLM_API_KEY=(.+)$',(ROOT/'.env.testing').read_text(encoding='utf-8'),re.M)[1].strip()
 BASE='https://litellmru.ds-hub-cf.ru'
 

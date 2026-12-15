@@ -7,6 +7,7 @@ container_image:
   dependencies: []
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+      changes: ["**/*[!d]", "**/*[!m]d", "**/*[!.]md", "**/md", "**/d"]
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
     - docker build --pull -f docker/php/production.Dockerfile -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
@@ -23,6 +24,7 @@ deploy_production:
     url: https://school-events.ru
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      changes: ["**/*[!d]", "**/*[!m]d", "**/*[!.]md", "**/md", "**/d"]
       when: manual
       allow_failure: true
   before_script:

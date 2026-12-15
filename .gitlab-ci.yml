@@ -46,6 +46,7 @@ variables:
       rm /tmp/composer-setup.php /tmp/composer.sig
 
 php_dependencies:
+  rules: [{when: on_success}]
   extends: .php
   stage: validate
   cache:
@@ -61,6 +62,7 @@ php_dependencies:
     paths: [vendor/]
 
 schema_contracts:
+  rules: [{when: on_success}]
   stage: validate
   image: python:3.12-slim
   script:
@@ -68,6 +70,7 @@ schema_contracts:
     - python docs/validation/validate_schemas.py
 
 phpunit:
+  rules: [{when: on_success}]
   extends: .php
   stage: test
   needs: [php_dependencies]
@@ -93,6 +96,9 @@ phpunit:
     - php artisan test --compact
 
 laravel_build:
+  # Build for any change except a diff consisting only of Markdown files.
+  rules:
+    - changes: ["**/*[!d]", "**/*[!m]d", "**/*[!.]md", "**/md", "**/d"]
   extends: .php
   stage: build
   dependencies: [php_dependencies]

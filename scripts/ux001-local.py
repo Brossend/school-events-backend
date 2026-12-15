@@ -9,7 +9,7 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--start', action='store_true', help='Create private env if missing, build and start the separate Compose project')
-parser.add_argument('--env-file', type=Path, default=Path.home() / '.codex' / 'ux001' / 'practice.env')
+parser.add_argument('--env-file', type=Path, default=Path.home() / '.school-events' / 'practice.env')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 env_file = args.env_file.resolve()
